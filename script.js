@@ -459,6 +459,44 @@
     return 'Não foi possível entrar (' + (code || msg || 'erro desconhecido') + '). Tente novamente.';
   }
 
+  // Converte qualquer erro do login em texto legível no Android e na tela.
+  // Evita que o Capacitor registre apenas "[object Object]".
+  function mostrarErroLogin(err) {
+    setLoginBusy(false);
+
+    var props = {};
+    if (err && typeof err === 'object') {
+      Object.getOwnPropertyNames(err).forEach(function (chave) {
+        try {
+          var valor = err[chave];
+          props[chave] = typeof valor === 'function' ? '[function]' : valor;
+        } catch (e) {
+          props[chave] = '[indisponível]';
+        }
+      });
+    } else {
+      props.valor = err;
+    }
+
+    var detalhes;
+    try {
+      detalhes = JSON.stringify(props, null, 2);
+    } catch (e) {
+      detalhes = String(err);
+    }
+
+    var codigo = err && err.code ? String(err.code) : '';
+    var mensagem = err && err.message ? String(err.message) : String(err || '');
+
+    console.error(
+      'GOOGLE_LOGIN_ERRO | codigo=' + (codigo || 'sem código') +
+      ' | mensagem=' + (mensagem || 'sem mensagem') +
+      ' | detalhes=' + detalhes
+    );
+
+    mostrarMsgLogin(traduzirErroAuth(err), 'erro');
+  }
+
   // ---------- Login com Google ----------
   // No app instalado (Capacitor) o login abre a tela nativa de escolha de conta do
   // Google, dentro do próprio app, sem sair para o navegador. O Google bloqueia o
@@ -466,7 +504,7 @@
   // por isso o app usa o plugin nativo. No site aberto pelo navegador, continua o
   // popup normal.
 
-  var VERSAO_SCRIPT = '20261202';
+  var VERSAO_SCRIPT = '20261202-login-debug-1';
 
   // Texto curto mostrado na tela de login: confirma qual script o app carregou e
   // o que o Capacitor expõe (ajuda a achar o problema quando o login nativo falha).
@@ -485,12 +523,21 @@
     return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   }
 
-  function mostrarErroLogin(err) {
-    console.error(err);
-    setLoginBusy(false);
-    var texto = traduzirErroAuth(err);
-    var cancelou = texto === 'Login cancelado.';
-    mostrarMsgLogin(texto, cancelou ? 'info' : 'erro');
+  function detalharErroGoogle(erro) {
+    var detalhes;
+    try {
+      detalhes = JSON.stringify(erro, Object.getOwnPropertyNames(erro), 2);
+    } catch (jsonError) {
+      detalhes = String(erro);
+    }
+    var mensagem =
+      'GOOGLE_LOGIN_ERRO\n' +
+      'tipo: ' + typeof erro + '\n' +
+      'detalhes: ' + detalhes + '\n' +
+      'codigo: ' + (erro && erro.code ? erro.code : 'sem código') + '\n' +
+      'mensagem: ' + (erro && erro.message ? erro.message : 'sem mensagem');
+    console.error(mensagem);
+    return mensagem;
   }
 
   function fazerLoginGoogle() {
@@ -1768,6 +1815,414 @@
     var nav = document.getElementById('ct-nav');
     if (!nav) return;
     nav.querySelectorAll('[data-tab]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        state.activeTab = el.getAttribute('data-tab');
+        render();
+      });
+    });
+  }
+
+  // ---------- Dashboard ----------
+
+  function statCard(label, value, accent) {
+    return '<div class="ct-stat-card">' +
+      '<div class="ct-stat-label">' + esc(label) + '</div>' +
+      '<div class="ct-stat-value' + (accent ? ' ct-accent' : '') + '">' + esc(value) + '</div>' +
+      '</div>';
+  }
+
+  function renderDashboardTab() {
+    var totalMetros = 0, totalValorEstoque = 0;
+    var porCategoria = {};
+    state.items.forEach(function (it) {
+      var q = toNumber(it.quantidade); if (isNaN(q)) q = 0;
+      var v = toNumber(it.valor); if (isNaN(v)) v = 0;
+      totalMetros += q;
+      totalValorEstoque += q * v;
+      var cat = it.categoria || 'Sem categoria';
+      porCategoria[cat] = (porCategoria[cat] || 0) + q;
+    });
+
+    var totalConsumidoMetros = 0, totalConsumidoValor = 0;
+    state.roupas.forEach(function (r) {
+      totalConsumidoMetros += toNumber(r.totalConsumidoMetros) || 0;
+      totalConsumidoValor += toNumber(r.totalConsumidoValor) || 0;
+    });
+
+    var statCards = '<div class="ct-stat-grid">' +
+      statCard('Tecidos cadastrados', state.items.length) +
+      statCard('Em estoque', fmtMetros(totalMetros)) +
+      statCard('Valor em estoque', fmtMoney(totalValorEstoque), true) +
+      statCard('Roupas cadastradas', state.roupas.length) +
+      statCard('Consumido no total', fmtMetros(totalConsumidoMetros)) +
+      statCard('Gasto total em consumo', fmtMoney(totalConsumidoValor), true) +
+      '</div>';
+
+    var alertas = state.items
+      .filter(function (it) { return obterStatusEstoque(it).key !== 'normal'; })
+      .sort(function (a, b) { return toNumber(a.quantidade) - toNumber(b.quantidade); })
+      .slice(0, 6);
+
+    var alertasHtml = alertas.length === 0
+      ? '<p class="ct-dash-empty">Nenhum tecido com estoque baixo ou zerado.</p>'
+      : alertas.map(function (it) {
+          var s = obterStatusEstoque(it);
+          return '<div class="ct-dash-alert-row">' +
+            '<span><span class="ct-stock-dot ct-stock-' + s.key + '" style="display:inline-block;margin-right:6px"></span>' + esc(it.nome) + '</span>' +
+            '<span>' + formatarNumero(it.quantidade) + ' m</span>' +
+            '</div>';
+        }).join('');
+
+    var categorias = Object.keys(porCategoria);
+    var maxCat = categorias.reduce(function (m, c) { return Math.max(m, porCategoria[c]); }, 0);
+    var categoriaRows = categorias.length === 0
+      ? '<p class="ct-dash-empty">Cadastre tecidos para ver a distribuição por categoria.</p>'
+      : categorias.sort(function (a, b) { return porCategoria[b] - porCategoria[a]; }).map(function (cat) {
+          var cc = catColor(cat);
+          var pct = maxCat > 0 ? Math.round((porCategoria[cat] / maxCat) * 100) : 0;
+          return '<div class="ct-bar-row">' +
+            '<span>' + esc(cat) + '</span>' +
+            '<span class="ct-bar-track"><span class="ct-bar-fill" style="width:' + pct + '%;background:' + cc.color + '"></span></span>' +
+            '<span class="ct-bar-value">' + formatarNumero(porCategoria[cat]) + ' m</span>' +
+            '</div>';
+        }).join('');
+
+    return '' +
+      '<div class="ct-page-header"><h2>Dashboard</h2><p>Visão geral do seu estoque de tecidos e roupas.</p></div>' +
+      statCards +
+      '<div class="ct-dash-section"><h3>Alertas de estoque</h3>' + alertasHtml + '</div>' +
+      '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>';
+  }
+
+  // ---------- Configurações (tema) ----------
+
+  var TEMA_CAMPOS = [
+    { key: 'thread', label: 'Cor de destaque' },
+    { key: 'indigo', label: 'Cor secundária' },
+    { key: 'mustard', label: 'Cor de aviso' },
+    { key: 'sage', label: 'Cor de sucesso' },
+    { key: 'bg', label: 'Fundo da página' },
+    { key: 'surface', label: 'Fundo dos cards' },
+    { key: 'ink', label: 'Cor do texto' }
+  ];
+
+  function renderConfigTab() {
+    var t = state.tema || TEMA_PADRAO;
+    var swatches = TEMA_CAMPOS.map(function (c) {
+      return '<div class="ct-theme-swatch">' +
+        '<label>' + c.label + '</label>' +
+        '<input type="color" class="ct-tema-input" data-tema-key="' + c.key + '" value="' + esc(t[c.key] || TEMA_PADRAO[c.key]) + '" />' +
+        '</div>';
+    }).join('');
+
+    return '' +
+      '<div class="ct-page-header"><h2>Configurações</h2><p>Personalize as cores do catálogo. Fica salvo na sua conta e vale para qualquer aparelho.</p></div>' +
+      '<div class="ct-dash-section">' +
+      '<h3>Aparência</h3>' +
+      '<div class="ct-theme-grid">' + swatches + '</div>' +
+      '<div class="ct-form-actions"><button class="ct-btn ct-btn-ghost" id="ct-tema-restaurar">Restaurar cores padrão</button></div>' +
+      '</div>';
+  }
+
+  function fecharModalAtual() {
+    if (state.activeTab === 'tecidos' && state.formOpen) closeForm();
+    else if (state.activeTab === 'roupas' && state.roupaFormOpen) closeRoupaForm();
+  }
+
+  function render() {
+    clearTimeout(renderTimer);
+    renderTimer = null;
+    if (!currentUser) return;
+    syncDraftFromDOM();
+    syncRoupaDraftFromDOM();
+    syncConsumoDraftFromDOM();
+
+    var nav = document.getElementById('ct-nav');
+    if (nav) {
+      nav.innerHTML = renderSidebarNav();
+      attachSidebarEvents();
+    }
+
+    var root = document.getElementById('ct-root');
+    if (!state.loaded || !state.roupasLoaded) {
+      document.body.classList.remove('ct-modal-open');
+      root.innerHTML = '<div class="ct-loading">Carregando catálogo...</div>';
+      return;
+    }
+
+    if (state.dataError) {
+      document.body.classList.remove('ct-modal-open');
+      root.innerHTML =
+        '<div class="ct-empty"><b>Não foi possível acessar seus dados</b>' +
+        'Erro: ' + esc(state.dataError) + '.<br/>Confira se as regras do Firestore foram <b>publicadas</b> no console do Firebase (Firestore Database &gt; Regras &gt; botão Publicar).' +
+        '<div class="ct-form-actions ct-center-actions"><button class="ct-btn" id="ct-retry">Tentar novamente</button><button class="ct-btn ct-btn-ghost" id="ct-erro-sair">Sair da conta</button></div>' +
+        '</div>';
+      var retry = document.getElementById('ct-retry');
+      if (retry) retry.addEventListener('click', function () { location.reload(); });
+      var sair = document.getElementById('ct-erro-sair');
+      if (sair) sair.addEventListener('click', fazerLogout);
+      return;
+    }
+
+    // Guarda foco, cursor e rolagem do formulário: quando chega um dado novo do Firestore
+    // a tela é redesenhada e o usuário não pode perder o que estava digitando.
+    var foco = null;
+    var ae = document.activeElement;
+    if (ae && ae !== root && root.contains(ae)) {
+      foco = { id: ae.id || '', key: (ae.getAttribute && ae.getAttribute('data-key')) || '', s: null, e: null };
+      try { foco.s = ae.selectionStart; foco.e = ae.selectionEnd; } catch (err) {}
+    }
+    var wrapAntigo = root.querySelector('.ct-modal-wrap');
+    var wrapScroll = wrapAntigo ? wrapAntigo.scrollTop : 0;
+
+    try {
+      var html;
+      if (state.activeTab === 'roupas') html = renderRoupasTab();
+      else if (state.activeTab === 'moldes') html = renderMoldesTab();
+      else if (state.activeTab === 'config') html = renderConfigTab();
+      else if (state.activeTab === 'dashboard') html = renderDashboardTab();
+      else html = renderTecidosTab();
+
+      if (state.conexaoLenta) {
+        html = '<div class="ct-banner">Conectando ao servidor... seus dados aparecem assim que a conexão responder.</div>' + html;
+      }
+
+      root.innerHTML = html;
+
+      // Formulários viram uma janela (modal) por cima da página: fica visível sem precisar rolar
+      var ov = root.querySelector('.ct-overlay');
+      if (ov) {
+        var wrap = document.createElement('div');
+        wrap.className = 'ct-modal-wrap';
+        ov.parentNode.insertBefore(wrap, ov);
+        wrap.appendChild(ov);
+        wrap.scrollTop = wrapScroll;
+      }
+      document.body.classList.toggle('ct-modal-open', !!ov);
+
+      attachEvents();
+    } catch (err) {
+      // Qualquer erro de desenho vira uma mensagem com saída, nunca uma tela congelada
+      console.error('Erro ao desenhar a tela', err);
+      document.body.classList.remove('ct-modal-open');
+      root.innerHTML = '<div class="ct-empty"><b>Algo deu errado ao montar a tela</b>' + esc(err && err.message) +
+        '<div class="ct-form-actions ct-center-actions"><button class="ct-btn" id="ct-retry">Recarregar</button></div></div>';
+      var r2 = document.getElementById('ct-retry');
+      if (r2) r2.addEventListener('click', function () { location.reload(); });
+      return;
+    }
+
+    if (foco) {
+      var el = foco.id ? document.getElementById(foco.id) : (foco.key ? root.querySelector('[data-key="' + foco.key + '"]') : null);
+      if (el && el !== document.activeElement && typeof el.focus === 'function') {
+        try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); }
+        if (foco.s !== null && foco.s !== undefined) { try { el.setSelectionRange(foco.s, foco.e); } catch (err) {} }
+      }
+    }
+
+    if (state.activeTab === 'tecidos' && state.formOpen && state.addingCategory) {
+      var nc = document.getElementById('ct-newcat-input');
+      if (nc) nc.focus();
+    }
+  }
+
+  function attachEvents() {
+    var root = document.getElementById('ct-root');
+
+    var searchInput = document.getElementById('ct-search-input');
+    if (searchInput) {
+      // Espera a pessoa parar de digitar um instante: redesenhar a lista (com fotos) a cada
+      // letra deixava o app pesado. Foco e cursor são devolvidos pelo render().
+      searchInput.addEventListener('input', function (e) {
+        state.search = e.target.value;
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(render, 160);
+      });
+    }
+
+    var openNew = document.getElementById('ct-open-new');
+    if (openNew) openNew.addEventListener('click', openNewForm);
+
+    var sortSel = document.getElementById('ct-sort-select');
+    if (sortSel) sortSel.addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+    var lowChip = root.querySelector('[data-lowchip]');
+    if (lowChip) lowChip.addEventListener('click', function () { state.onlyLow = !state.onlyLow; render(); });
+
+    root.querySelectorAll('[data-catchip]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        state.filterCat = el.getAttribute('data-catchip');
+        render();
+      });
+    });
+    var allChip = root.querySelector('[data-allchip]');
+    if (allChip) allChip.addEventListener('click', function () { state.filterCat = null; render(); });
+
+    root.querySelectorAll('[data-edit]').forEach(function (el) {
+      el.addEventListener('click', function () { openEditForm(el.getAttribute('data-edit')); });
+    });
+    root.querySelectorAll('[data-del]').forEach(function (el) {
+      el.addEventListener('click', function () { deleteItem(el.getAttribute('data-del')); });
+    });
+
+    root.querySelectorAll('[data-open-entrada]').forEach(function (el) {
+      el.addEventListener('click', function () { abrirEntrada(el.getAttribute('data-open-entrada')); });
+    });
+    root.querySelectorAll('[data-confirmar-entrada]').forEach(function (el) {
+      el.addEventListener('click', function () { confirmarEntrada(el.getAttribute('data-confirmar-entrada')); });
+    });
+    root.querySelectorAll('[data-cancelar-entrada]').forEach(function (el) {
+      el.addEventListener('click', fecharEntrada);
+    });
+    var entradaInput = document.getElementById('ct-entrada-input');
+    if (entradaInput) entradaInput.addEventListener('input', function (e) { state.entradaDraft = e.target.value; });
+
+    // ---- Foto do tecido ----
+    root.querySelectorAll('[data-foto-pick]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var input = document.getElementById('ct-foto-' + el.getAttribute('data-foto-pick'));
+        if (input) input.click();
+      });
+    });
+    ['ct-foto-camera', 'ct-foto-galeria'].forEach(function (id) {
+      var input = document.getElementById(id);
+      if (input) input.addEventListener('change', function (e) {
+        var f = e.target.files && e.target.files[0];
+        e.target.value = '';
+        aplicarFoto(f);
+      });
+    });
+    var fotoRemove = document.getElementById('ct-foto-remove');
+    if (fotoRemove) fotoRemove.addEventListener('click', removerFoto);
+    root.querySelectorAll('[data-foto-view]').forEach(function (el) {
+      el.addEventListener('click', function () { abrirFotoGrande(el.getAttribute('src')); });
+    });
+
+    var submitBtn = document.getElementById('ct-submit-form');
+    if (submitBtn) submitBtn.addEventListener('click', submitForm);
+    var cancelBtn = document.getElementById('ct-cancel-form');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeForm);
+
+    var showOpt = document.getElementById('ct-show-optional');
+    if (showOpt) showOpt.addEventListener('click', function () { state.showOptional = true; render(); });
+
+    var openNewCat = document.getElementById('ct-open-newcat');
+    if (openNewCat) openNewCat.addEventListener('click', function () { state.addingCategory = true; render(); });
+
+    var newcatInput = document.getElementById('ct-newcat-input');
+    if (newcatInput) newcatInput.addEventListener('input', function (e) { state.newCategoryDraft = e.target.value; });
+
+    var confirmNewCat = document.getElementById('ct-confirm-newcat');
+    if (confirmNewCat) confirmNewCat.addEventListener('click', confirmNewCategory);
+
+    // ---- Roupas ----
+    var openNewRoupa = document.getElementById('ct-open-new-roupa');
+    if (openNewRoupa) openNewRoupa.addEventListener('click', openNewRoupaForm);
+
+    var roupaSubmit = document.getElementById('ct-roupa-submit-form');
+    if (roupaSubmit) roupaSubmit.addEventListener('click', submitRoupaForm);
+    var roupaCancel = document.getElementById('ct-roupa-cancel-form');
+    if (roupaCancel) roupaCancel.addEventListener('click', closeRoupaForm);
+
+    root.querySelectorAll('[data-edit-roupa]').forEach(function (el) {
+      el.addEventListener('click', function () { openEditRoupaForm(el.getAttribute('data-edit-roupa')); });
+    });
+    root.querySelectorAll('[data-del-roupa]').forEach(function (el) {
+      el.addEventListener('click', function () { deleteRoupa(el.getAttribute('data-del-roupa')); });
+    });
+    root.querySelectorAll('[data-registrar-consumo]').forEach(function (el) {
+      el.addEventListener('click', function () { registrarConsumo(el.getAttribute('data-registrar-consumo')); });
+    });
+    root.querySelectorAll('[data-toggle-historico]').forEach(function (el) {
+      el.addEventListener('click', function () { toggleHistorico(el.getAttribute('data-toggle-historico')); });
+    });
+
+    root.querySelectorAll('.ct-consumo-input').forEach(function (el) {
+      el.addEventListener('input', function (e) {
+        var key = e.target.getAttribute('data-key');
+        state.consumoDraft[key] = e.target.value;
+        var valorUnitario = toNumber(e.target.getAttribute('data-valorunit')) || 0;
+        var qty = toNumber(e.target.value);
+        var custoEl = root.querySelector('[data-costfor="' + key + '"]');
+        if (custoEl) custoEl.textContent = fmtMoney(isNaN(qty) ? 0 : qty * valorUnitario);
+      });
+    });
+
+    root.querySelectorAll('[data-cancel-consumo]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var parts = el.getAttribute('data-cancel-consumo').split(':');
+        cancelarConsumo(parts[0], parts[1]);
+      });
+    });
+
+    var rNome = document.getElementById('ct-r-nome');
+    if (rNome) rNome.addEventListener('input', function (e) { if (state.roupaDraft) state.roupaDraft.nome = e.target.value; });
+
+    // ---- Moldes ----
+    var moldeSearch = document.getElementById('ct-molde-search-input');
+    if (moldeSearch) {
+      moldeSearch.addEventListener('input', function (e) {
+        state.moldeSearch = e.target.value;
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(render, 160);
+      });
+    }
+    root.querySelectorAll('[data-moldechip]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var v = el.getAttribute('data-moldechip');
+        state.moldeFilterCat = v ? v : null;
+        render();
+      });
+    });
+    root.querySelectorAll('.ct-molde-mat-select').forEach(function (el) {
+      el.addEventListener('change', function (e) {
+        var moldeId = el.getAttribute('data-molde');
+        var idx = el.getAttribute('data-idx');
+        if (!state.moldeSelecao[moldeId]) state.moldeSelecao[moldeId] = {};
+        state.moldeSelecao[moldeId][idx] = e.target.value;
+        render();
+      });
+    });
+
+    // ---- Configurações (tema) ----
+    root.querySelectorAll('.ct-tema-input').forEach(function (el) {
+      el.addEventListener('input', function (e) {
+        var key = e.target.getAttribute('data-tema-key');
+        state.tema[key] = e.target.value;
+        applyTema(state.tema);
+      });
+      el.addEventListener('change', function () { saveTema(); });
+    });
+    var restaurarTema = document.getElementById('ct-tema-restaurar');
+    if (restaurarTema) restaurarTema.addEventListener('click', function () {
+      state.tema = Object.assign({}, TEMA_PADRAO);
+      applyTema(state.tema);
+      saveTema();
+      render();
+    });
+
+    // ---- Atalhos de teclado ----
+    root.querySelectorAll('.ct-overlay input:not([type="file"]):not([type="checkbox"])').forEach(function (el) {
+      el.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var btn = e.target.id === 'ct-newcat-input'
+          ? document.getElementById('ct-confirm-newcat')
+          : (document.getElementById('ct-submit-form') || document.getElementById('ct-roupa-submit-form'));
+        if (btn && !btn.disabled) btn.click();
+      });
+    });
+    if (entradaInput) entradaInput.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var ok = root.querySelector('[data-confirmar-entrada]');
+      if (ok) ok.click();
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && currentUser) fecharModalAtual();
+  });
+})();av.querySelectorAll('[data-tab]').forEach(function (el) {
       el.addEventListener('click', function () {
         state.activeTab = el.getAttribute('data-tab');
         render();
