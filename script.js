@@ -1,4 +1,16 @@
 (function () {
+  // Se o Firebase nao carregou (sem internet, CDN bloqueado...), avisa em vez de ficar
+  // eternamente em "Carregando..." (era uma das causas do app "travado").
+  if (typeof firebase === 'undefined') {
+    var rootErr = document.getElementById('ct-root');
+    if (rootErr) {
+      rootErr.innerHTML = '<div class="ct-empty"><b>Não foi possível carregar o app</b>' +
+        'Verifique sua conexão com a internet e tente de novo.' +
+        '<div class="ct-form-actions ct-center-actions"><button class="ct-btn" onclick="location.reload()">Tentar novamente</button></div></div>';
+    }
+    return;
+  }
+
   var firebaseConfig = {
     apiKey: "AIzaSyB5HuNy4UcuFGAHubZS8b8aEo6pAhGPwNo",
     authDomain: "bancodetecidos-511eb.firebaseapp.com",
@@ -12,6 +24,25 @@
   firebase.initializeApp(firebaseConfig);
   var auth = firebase.auth();
   var db = firebase.firestore();
+  auth.languageCode = 'pt-BR'; // e-mails de redefinição de senha em português
+
+  // Mantém o login salvo no aparelho. Se o armazenamento (IndexedDB) falhar na WebView,
+  // cai para sessão e nunca deixa a promessa pendurada.
+  try {
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function () {
+      return auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
+    }).catch(function () {});
+  } catch (e) { console.warn('Persistência de login indisponível', e); }
+
+  // Firestore em WebView/redes com proxy: o canal padrão (WebChannel) pode ficar mudo e os
+  // listeners nunca respondem ("Carregando..." infinito). Detecta e usa long polling.
+  try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn('Firestore settings', e); }
+  // Cache offline: depois do primeiro acesso o catálogo abre na hora, mesmo com internet ruim.
+  try {
+    db.enablePersistence({ synchronizeTabs: true }).catch(function (e) {
+      console.warn('Cache offline indisponível', e && e.code);
+    });
+  } catch (e) {}
 
   var CATEGORY_COLORS = [
     { color: '#B23A2E', bg: '#F4E0DD' },
@@ -79,7 +110,11 @@
     moldesLoaded: false,
     moldeFilterCat: null,
     moldeSearch: '',
-    moldeSelecao: {} // { [moldeId]: { [indiceDoMaterial]: tecidoId } }
+    moldeSelecao: {}, // { [moldeId]: { [indiceDoMaterial]: tecidoId } }
+
+    sort: 'recentes',      // ordenação da lista de tecidos
+    onlyLow: false,        // filtro "estoque baixo"
+    conexaoLenta: false    // true quando o servidor demorou a responder após o login
   };
 
   var currentUser = null;
@@ -92,8 +127,15 @@
   var unsubItems = null;
   var unsubRoupas = null;
   var unsubMoldes = null;
+  var carregamentoTimer = null;
+  var renderTimer = null;
+  var searchTimer = null;
+  var loginModo = 'entrar'; // 'entrar' | 'criar'
+  var loginBusy = false;
+  var loginMsg = null;
 
   function catColor(cat) {
+    cat = String(cat == null ? '' : cat);
     var idx = 0;
     for (var i = 0; i < cat.length; i++) idx += cat.charCodeAt(i);
     return CATEGORY_COLORS[idx % CATEGORY_COLORS.length];
@@ -189,44 +231,232 @@
     return ts.toDate().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
+  // ---------- Utilidades de render / tempo ----------
+
+  // Os 4 listeners do Firestore chegam quase juntos logo após o login. Em vez de refazer a
+  // tela 4 vezes seguidas (cada vez recriando todas as fotos), junta tudo em uma só.
+  function renderSoon() {
+    if (renderTimer) return;
+    renderTimer = setTimeout(render, 40);
+  }
+
+  // Garante que nenhuma operação de rede deixa a tela "presa" para sempre.
+  function comTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { reject({ code: 'timeout', message: 'timeout' }); }, ms);
+      Promise.resolve(promise).then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+    });
+  }
+
+  // Mais recentes primeiro. Documentos antigos sem "criadoEm" vão para o fim (antes o
+  // orderBy no Firestore simplesmente escondia esses documentos).
+  function porMaisRecente(a, b) {
+    function t(x) {
+      var c = x.criadoEm;
+      if (c === undefined) return 0;
+      if (c === null) return Infinity; // acabou de ser criado (timestamp do servidor pendente)
+      return c.toMillis ? c.toMillis() : 0;
+    }
+    var ta = t(a), tb = t(b);
+    if (ta === tb) return 0;
+    return ta > tb ? -1 : 1;
+  }
+
+  function escurecerHex(hex, f) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return hex;
+    var n = parseInt(m[1], 16);
+    var parts = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (x) {
+      return ('0' + Math.round(x * (1 - f)).toString(16)).slice(-2);
+    });
+    return '#' + parts.join('');
+  }
+
   // ---------- Autenticação ----------
 
-  auth.getRedirectResult().catch(function (err) {
-    console.error('Erro no login via redirect', err);
-    var root = document.getElementById('ct-root');
-    if (root) root.innerHTML = '<p class="ct-error" style="text-align:center">Não foi possível entrar (' + esc(err.code || err.message) + '). Tente novamente.</p>';
-  });
+  // O redirect só é usado no navegador (fallback quando o popup é bloqueado). No app nativo
+  // getRedirectResult não faz sentido e podia atrasar a inicialização.
+  if (!estaNoAppNativo()) {
+    auth.getRedirectResult().catch(function (err) {
+      console.error('Erro no login via redirect', err);
+      mostrarErroLogin(err);
+    });
+  }
+
+  function fazerLogout() {
+    auth.signOut().catch(function (e) { console.error('Erro ao sair', e); });
+    // No app, também encerra a sessão nativa do Google; senão o próximo login reaproveita
+    // a mesma conta sem deixar escolher outra.
+    if (estaNoAppNativo()) {
+      var p = obterPluginLogin();
+      if (p && typeof p.signOut === 'function') {
+        try { Promise.resolve(p.signOut()).catch(function () {}); } catch (e) {}
+      }
+    }
+  }
 
   function renderAuthBar() {
     var bar = document.getElementById('ct-authbar');
     if (!bar) return;
     if (currentUser) {
+      var nome = currentUser.displayName || currentUser.email || 'Minha conta';
+      var avatar = currentUser.photoURL
+        ? '<img class="ct-avatar" src="' + esc(currentUser.photoURL) + '" alt="" referrerpolicy="no-referrer" />'
+        : '<span class="ct-avatar ct-avatar-ini">' + esc(nome.charAt(0).toUpperCase()) + '</span>';
       bar.innerHTML =
         '<div class="ct-authbar">' +
           '<div class="ct-authbar-user">' +
-            (currentUser.photoURL ? '<img src="' + esc(currentUser.photoURL) + '" />' : '') +
-            '<span>' + esc(currentUser.displayName || currentUser.email) + '</span>' +
+            avatar +
+            '<div class="ct-authbar-text"><span class="ct-authbar-name">' + esc(nome) + '</span>' +
+            (currentUser.displayName && currentUser.email ? '<small>' + esc(currentUser.email) + '</small>' : '') + '</div>' +
           '</div>' +
           '<button class="ct-btn ct-btn-ghost" id="ct-logout-btn">Sair</button>' +
         '</div>';
       var logoutBtn = document.getElementById('ct-logout-btn');
-      if (logoutBtn) logoutBtn.addEventListener('click', function () { auth.signOut(); });
+      if (logoutBtn) logoutBtn.addEventListener('click', fazerLogout);
     } else {
       bar.innerHTML = '';
     }
   }
 
+  var GOOGLE_SVG = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
+  function mostrarMsgLogin(texto, tipo) {
+    loginMsg = { texto: texto, tipo: tipo || 'erro' };
+    var el = document.getElementById('ct-login-msg');
+    if (el) {
+      el.textContent = texto;
+      el.className = 'ct-login-msg ct-login-msg-' + loginMsg.tipo;
+    }
+  }
+
+  function setLoginBusy(busy) {
+    loginBusy = busy;
+    ['ct-google-login', 'ct-login-submit', 'ct-forgot', 'ct-toggle-modo'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.disabled = busy;
+    });
+    var sub = document.getElementById('ct-login-submit');
+    if (sub) sub.textContent = busy ? 'Aguarde...' : (loginModo === 'criar' ? 'Criar conta' : 'Entrar');
+    var box = document.querySelector('.ct-login-box');
+    if (box) box.classList.toggle('ct-busy', busy);
+  }
+
   function renderLoginScreen() {
     var root = document.getElementById('ct-root');
+    var criar = loginModo === 'criar';
     root.innerHTML =
       '<div class="ct-login-box">' +
-        '<b>Entre para acessar seu catálogo</b>' +
-        '<p>Cada conta Google tem seu próprio catálogo, salvo automaticamente.</p>' +
-        '<button class="ct-google-btn" id="ct-google-login">Entrar com Google</button>' +
-        '<p style="margin-top:22px;font-size:11px;color:var(--ink-soft)">' + esc(diagnosticoApp()) + '</p>' +
+        '<div class="ct-login-logo"><span class="ct-brand-dot"></span></div>' +
+        '<h1 class="ct-login-title">Catálogo de tecidos</h1>' +
+        '<p class="ct-login-sub">' + (criar
+          ? 'Crie sua conta para guardar o seu estoque na nuvem, em qualquer aparelho.'
+          : 'Entre para acessar seu catálogo. Cada conta tem o seu próprio estoque, salvo automaticamente.') + '</p>' +
+        '<button type="button" class="ct-google-btn" id="ct-google-login">' + GOOGLE_SVG + '<span>Continuar com Google</span></button>' +
+        '<div class="ct-login-divider"><span>ou com e-mail</span></div>' +
+        '<form class="ct-login-form" id="ct-login-form" novalidate>' +
+          '<div class="ct-field"><label for="ct-login-email">E-mail</label>' +
+            '<input id="ct-login-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="voce@exemplo.com" /></div>' +
+          '<div class="ct-field"><label for="ct-login-senha">Senha</label>' +
+            '<div class="ct-pass-wrap"><input id="ct-login-senha" type="password" autocomplete="' + (criar ? 'new-password' : 'current-password') + '" placeholder="' + (criar ? 'Mínimo de 6 caracteres' : 'Sua senha') + '" />' +
+            '<button type="button" class="ct-pass-toggle" id="ct-pass-toggle" aria-label="Mostrar senha">Mostrar</button></div></div>' +
+          (criar ? '<div class="ct-field"><label for="ct-login-senha2">Repita a senha</label><input id="ct-login-senha2" type="password" autocomplete="new-password" /></div>' : '') +
+          '<div class="ct-login-msg" id="ct-login-msg" role="alert" aria-live="polite"></div>' +
+          '<button type="submit" class="ct-btn ct-btn-block" id="ct-login-submit">' + (criar ? 'Criar conta' : 'Entrar') + '</button>' +
+        '</form>' +
+        '<div class="ct-login-links">' +
+          (criar ? '<span></span>' : '<button type="button" class="ct-link-btn" id="ct-forgot">Esqueci minha senha</button>') +
+          '<button type="button" class="ct-link-btn" id="ct-toggle-modo">' + (criar ? 'Já tenho conta' : 'Criar uma conta') + '</button>' +
+        '</div>' +
+        '<details class="ct-login-diag"><summary>Informações técnicas</summary><p>' + esc(diagnosticoApp()) + '</p></details>' +
       '</div>';
-    var btn = document.getElementById('ct-google-login');
-    if (btn) btn.addEventListener('click', fazerLoginGoogle);
+
+    var g = document.getElementById('ct-google-login');
+    if (g) g.addEventListener('click', fazerLoginGoogle);
+    var form = document.getElementById('ct-login-form');
+    if (form) form.addEventListener('submit', function (e) { e.preventDefault(); enviarLoginEmail(); });
+    var toggle = document.getElementById('ct-toggle-modo');
+    if (toggle) toggle.addEventListener('click', function () { loginModo = criar ? 'entrar' : 'criar'; loginMsg = null; renderLoginScreen(); });
+    var forgot = document.getElementById('ct-forgot');
+    if (forgot) forgot.addEventListener('click', recuperarSenha);
+    var passToggle = document.getElementById('ct-pass-toggle');
+    if (passToggle) passToggle.addEventListener('click', function () {
+      var inp = document.getElementById('ct-login-senha');
+      var mostrar = inp.type === 'password';
+      inp.type = mostrar ? 'text' : 'password';
+      var inp2 = document.getElementById('ct-login-senha2');
+      if (inp2) inp2.type = inp.type;
+      passToggle.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+      passToggle.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+    });
+
+    if (loginMsg) mostrarMsgLogin(loginMsg.texto, loginMsg.tipo);
+    if (loginBusy) setLoginBusy(true);
+  }
+
+  // ---------- Login com e-mail e senha ----------
+  // Funciona igual no site e no app (é só HTTPS do Firebase, não depende de plugin nativo).
+  // Precisa estar ativado em: Firebase > Authentication > Método de login > E-mail/senha.
+
+  function enviarLoginEmail() {
+    if (loginBusy) return;
+    var criar = loginModo === 'criar';
+    var email = (document.getElementById('ct-login-email').value || '').trim();
+    var senha = document.getElementById('ct-login-senha').value || '';
+    if (!email || email.indexOf('@') < 1) { mostrarMsgLogin('Informe um e-mail válido.'); return; }
+    if (!senha) { mostrarMsgLogin('Informe a senha.'); return; }
+    if (criar) {
+      if (senha.length < 6) { mostrarMsgLogin('A senha precisa ter pelo menos 6 caracteres.'); return; }
+      var s2 = document.getElementById('ct-login-senha2');
+      if (s2 && s2.value !== senha) { mostrarMsgLogin('As senhas não são iguais.'); return; }
+    }
+    mostrarMsgLogin('', 'info');
+    setLoginBusy(true);
+    var p = criar ? auth.createUserWithEmailAndPassword(email, senha) : auth.signInWithEmailAndPassword(email, senha);
+    comTimeout(p, 30000).catch(mostrarErroLogin);
+  }
+
+  function recuperarSenha() {
+    if (loginBusy) return;
+    var email = (document.getElementById('ct-login-email').value || '').trim();
+    if (!email || email.indexOf('@') < 1) { mostrarMsgLogin('Digite seu e-mail no campo acima e toque em "Esqueci minha senha" de novo.', 'info'); return; }
+    setLoginBusy(true);
+    comTimeout(auth.sendPasswordResetEmail(email), 30000).then(function () {
+      setLoginBusy(false);
+      mostrarMsgLogin('Enviamos um link para redefinir a senha (se esse e-mail tiver conta). Confira também o spam.', 'ok');
+    }).catch(mostrarErroLogin);
+  }
+
+  function traduzirErroAuth(err) {
+    var code = (err && err.code) || '';
+    var msg = String((err && err.message) || err || '');
+    var mapa = {
+      'auth/invalid-email': 'E-mail inválido.',
+      'auth/user-not-found': 'E-mail ou senha incorretos. Se você criou a conta com Google, use o botão "Continuar com Google".',
+      'auth/wrong-password': 'E-mail ou senha incorretos.',
+      'auth/invalid-credential': 'E-mail ou senha incorretos. Se você criou a conta com Google, use o botão "Continuar com Google".',
+      'auth/invalid-login-credentials': 'E-mail ou senha incorretos. Se você criou a conta com Google, use o botão "Continuar com Google".',
+      'auth/email-already-in-use': 'Esse e-mail já tem conta. Toque em "Já tenho conta" para entrar (ou use o Google, se foi assim que você cadastrou).',
+      'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres.',
+      'auth/missing-password': 'Informe a senha.',
+      'auth/user-disabled': 'Esta conta foi desativada.',
+      'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
+      'auth/network-request-failed': 'Sem conexão com a internet. Verifique e tente de novo.',
+      'auth/popup-closed-by-user': 'Login cancelado.',
+      'auth/cancelled-popup-request': 'Login cancelado.',
+      'auth/user-cancelled': 'Login cancelado.',
+      'auth/popup-blocked': 'O navegador bloqueou a janela de login. Libere os pop-ups e tente de novo.',
+      'auth/operation-not-allowed': 'Este tipo de login não está ativado no Firebase (Authentication > Método de login).',
+      'auth/unauthorized-domain': 'Este endereço não está autorizado no Firebase (Authentication > Configurações > Domínios autorizados).',
+      'auth/account-exists-with-different-credential': 'Já existe uma conta com esse e-mail usando outro método de login.',
+      'timeout': 'O login demorou demais. Verifique sua internet e tente de novo.'
+    };
+    if (mapa[code]) return mapa[code];
+    if (/cancel/i.test(msg) || /12501/.test(msg)) return 'Login cancelado.';
+    if (/DEVELOPER_ERROR|ApiException: 10|developer console is not set up/i.test(msg)) {
+      return 'O login do Google não está configurado para este app. No Firebase, cadastre o SHA-1 e o SHA-256 do app e use o google-services.json atualizado.';
+    }
+    return 'Não foi possível entrar (' + (code || msg || 'erro desconhecido') + '). Tente novamente.';
   }
 
   // ---------- Login com Google ----------
@@ -236,7 +466,7 @@
   // por isso o app usa o plugin nativo. No site aberto pelo navegador, continua o
   // popup normal.
 
-  var VERSAO_SCRIPT = '20261014';
+  var VERSAO_SCRIPT = '20261202';
 
   // Texto curto mostrado na tela de login: confirma qual script o app carregou e
   // o que o Capacitor expõe (ajuda a achar o problema quando o login nativo falha).
@@ -257,29 +487,36 @@
 
   function mostrarErroLogin(err) {
     console.error(err);
-    var root = document.getElementById('ct-root');
-    if (!root) return;
-    var old = root.querySelector('.ct-login-error');
-    if (old) old.remove();
-    var p = document.createElement('p');
-    p.className = 'ct-error ct-login-error';
-    p.style.textAlign = 'center';
-    p.textContent = 'Não foi possível entrar (' + (err && (err.code || err.message) || 'erro desconhecido') + '). Tente novamente.';
-    root.appendChild(p);
+    setLoginBusy(false);
+    var texto = traduzirErroAuth(err);
+    var cancelou = texto === 'Login cancelado.';
+    mostrarMsgLogin(texto, cancelou ? 'info' : 'erro');
   }
 
   function fazerLoginGoogle() {
+    if (loginBusy) return;
+    mostrarMsgLogin('', 'info');
     if (estaNoAppNativo()) loginGoogleNativo();
     else loginGoogleWeb();
   }
 
   function loginGoogleWeb() {
     var provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' }); // deixa escolher a conta
+    setLoginBusy(true);
     // signInWithPopup em vez de signInWithRedirect: o redirect depende de storage
     // compartilhado entre o domínio do site e o authDomain (*.firebaseapp.com), e
     // navegadores com bloqueio de storage de terceiros descartam esse fluxo
     // silenciosamente. O popup roda tudo na mesma janela e evita esse problema.
-    auth.signInWithPopup(provider).catch(mostrarErroLogin);
+    // Só se o popup for bloqueado/não suportado é que cai para o redirect.
+    auth.signInWithPopup(provider).catch(function (err) {
+      var code = err && err.code;
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        mostrarMsgLogin('Abrindo o login do Google...', 'info');
+        return auth.signInWithRedirect(provider).catch(mostrarErroLogin);
+      }
+      mostrarErroLogin(err);
+    });
   }
 
   // Usa o plugin @capacitor-firebase/authentication, que abre o seletor de conta do
@@ -320,15 +557,24 @@
   function loginGoogleNativo() {
     var plugin = obterPluginLogin();
     if (!plugin) {
-      var cap = window.Capacitor || {};
       mostrarErroLogin({ message: 'ponte nativa do Capacitor indisponível — ' + diagnosticoApp() });
       return;
     }
-    plugin.signInWithGoogle({ skipNativeAuth: true }).then(function (result) {
+    setLoginBusy(true);
+    var chamada;
+    try {
+      chamada = plugin.signInWithGoogle({ skipNativeAuth: true });
+    } catch (e) {
+      mostrarErroLogin(e);
+      return;
+    }
+    // Timeout: se o seletor de contas nunca responder (plugin mal configurado), a tela
+    // volta ao normal em vez de ficar travada em "Aguarde...".
+    comTimeout(chamada, 90000).then(function (result) {
       var cred = result && result.credential;
       var idToken = cred && cred.idToken;
       if (!idToken) throw new Error('Não recebi o token de login do Google.');
-      return auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken, cred.accessToken || null));
+      return comTimeout(auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken, cred.accessToken || null)), 30000);
     }).catch(function (err) {
       var msg = String((err && (err.message || err.code)) || err || '');
       // Plugin não está dentro do APK instalado
@@ -345,6 +591,7 @@
     if (unsubItems) { unsubItems(); unsubItems = null; }
     if (unsubRoupas) { unsubRoupas(); unsubRoupas = null; }
     if (unsubMoldes) { unsubMoldes(); unsubMoldes = null; }
+    clearTimeout(carregamentoTimer);
     renderAuthBar();
 
     var shell = document.querySelector('.ct-shell');
@@ -354,6 +601,20 @@
       state.loaded = false;
       state.roupasLoaded = false;
       state.dataError = null;
+      state.conexaoLenta = false;
+      loginBusy = false;
+      loginMsg = null;
+      // Rede de segurança: se o servidor não responder em 12s, libera a tela (em vez de
+      // "Carregando..." para sempre) e avisa. Quando os dados chegarem, a tela atualiza sozinha.
+      carregamentoTimer = setTimeout(function () {
+        if (!currentUser) return;
+        if (!state.loaded || !state.roupasLoaded) {
+          state.loaded = true;
+          state.roupasLoaded = true;
+          state.conexaoLenta = true;
+          render();
+        }
+      }, 12000);
       userRef = db.collection('usuarios').doc(user.uid);
       itemsRef = userRef.collection('itens');
       roupasRef = userRef.collection('roupas');
@@ -368,47 +629,50 @@
         applyTema(state.tema);
         state.loaded = true;
         state.dataError = null;
-        render();
+        state.conexaoLenta = false;
+        renderSoon();
       }, function (err) {
         console.error('Erro ao ler categorias', err);
         state.loaded = true;
         state.dataError = err.code || err.message;
-        render();
+        renderSoon();
       });
 
-      unsubItems = itemsRef.orderBy('criadoEm', 'desc').onSnapshot(function (snap) {
-        state.items = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      unsubItems = itemsRef.onSnapshot(function (snap) {
+        state.items = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(porMaisRecente);
         state.loaded = true;
         state.dataError = null;
-        render();
+        state.conexaoLenta = false;
+        renderSoon();
       }, function (err) {
         console.error('Erro ao ler itens', err);
         state.loaded = true;
         state.dataError = err.code || err.message;
-        render();
+        renderSoon();
       });
 
-      unsubRoupas = roupasRef.orderBy('criadoEm', 'desc').onSnapshot(function (snap) {
-        state.roupas = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      unsubRoupas = roupasRef.onSnapshot(function (snap) {
+        state.roupas = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).sort(porMaisRecente);
         state.roupasLoaded = true;
         state.dataError = null;
-        render();
+        state.conexaoLenta = false;
+        renderSoon();
       }, function (err) {
         console.error('Erro ao ler roupas', err);
         state.roupasLoaded = true;
         state.dataError = err.code || err.message;
-        render();
+        renderSoon();
       });
 
       unsubMoldes = moldesRef.where('ativo', '==', true).onSnapshot(function (snap) {
         state.moldes = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
         state.moldesLoaded = true;
-        render();
+        renderSoon();
       }, function (err) {
         console.error('Erro ao ler moldes', err);
         state.moldes = [];
         state.moldesLoaded = true;
-        render();
+        renderSoon();
       });
     } else {
       userRef = null;
@@ -431,6 +695,9 @@
       state.roupasLoaded = true;
       state.tema = Object.assign({}, TEMA_PADRAO);
       applyTema(state.tema);
+      state.conexaoLenta = false;
+      loginBusy = false;
+      document.body.classList.remove('ct-modal-open');
       var nav = document.getElementById('ct-nav');
       if (nav) nav.innerHTML = '';
       renderLoginScreen();
@@ -454,6 +721,13 @@
     Object.keys(TEMA_PADRAO).forEach(function (key) {
       app.style.setProperty('--' + key, (tema && tema[key]) || TEMA_PADRAO[key]);
     });
+    // Tons derivados: o hover/valores acompanham a cor de destaque escolhida
+    var thread = (tema && tema.thread) || TEMA_PADRAO.thread;
+    app.style.setProperty('--thread-dark', escurecerHex(thread, 0.32));
+    var bg = (tema && tema.bg) || TEMA_PADRAO.bg;
+    document.body.style.background = bg; // sem faixa branca ao rolar além do conteúdo (celular)
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', bg);
   }
 
   function saveTema() {
@@ -602,6 +876,8 @@
 
   function deleteItem(id) {
     if (!itemsRef) return;
+    var alvo = state.items.find(function (x) { return x.id === id; });
+    if (!window.confirm('Excluir "' + (alvo ? alvo.nome : 'este item') + '"?\n\nEsta ação não pode ser desfeita.')) return;
     itemsRef.doc(id).delete().catch(function (e) { console.error('Erro ao excluir', e); });
   }
 
@@ -785,6 +1061,8 @@
         'Esta roupa possui registros de consumo.\n\nExcluir a roupa não devolverá os tecidos ao estoque.\n\nDeseja realmente continuar?'
       );
       if (!ok) return;
+    } else if (!window.confirm('Excluir a roupa "' + (roupa ? roupa.nome : '') + '"?')) {
+      return;
     }
     roupasRef.doc(id).delete().catch(function (e) { console.error('Erro ao excluir roupa', e); });
   }
@@ -1047,6 +1325,7 @@
       var cc = catColor(c);
       html += '<div class="ct-chip' + (state.filterCat === c ? ' active' : '') + '" style="background:' + cc.bg + ';color:' + cc.color + '" data-catchip="' + esc(c) + '">' + esc(c) + '</div>';
     });
+    html += '<div class="ct-chip ct-chip-alert' + (state.onlyLow ? ' active' : '') + '" data-lowchip="1">&#9888; Estoque baixo</div>';
     html += '</div>';
     return html;
   }
@@ -1076,7 +1355,7 @@
       '<div class="ct-card">' +
       '<div class="ct-pinked" style="--tag-color:' + cc.color + '"></div>' +
       '<div class="ct-card-body">' +
-      (it.foto ? '<img class="ct-tecido-foto" data-foto-view="1" src="' + esc(it.foto) + '" alt="Foto de ' + esc(it.nome) + '" loading="lazy" />' : '') +
+      (it.foto ? '<img class="ct-tecido-foto" data-foto-view="1" src="' + esc(it.foto) + '" alt="Foto de ' + esc(it.nome) + '" loading="lazy" decoding="async" />' : '') +
       '<div class="ct-card-top">' +
       '<div class="ct-card-name">' + esc(it.nome) + '</div>' +
       '<div class="ct-card-actions">' +
@@ -1097,16 +1376,31 @@
       '</div>';
   }
 
+  function valorEmEstoque(it) {
+    var q = toNumber(it.quantidade), v = toNumber(it.valor);
+    return (isNaN(q) ? 0 : q) * (isNaN(v) ? 0 : v);
+  }
+
   function filteredItems() {
-    return state.items.filter(function (it) {
+    var lista = state.items.filter(function (it) {
       if (state.filterCat && it.categoria !== state.filterCat) return false;
+      if (state.onlyLow && obterStatusEstoque(it).key === 'normal') return false;
       if (state.search) {
         var q = state.search.toLowerCase();
-        var hay = (it.nome + ' ' + it.marca + ' ' + it.categoria).toLowerCase();
+        var hay = ((it.nome || '') + ' ' + (it.marca || '') + ' ' + (it.categoria || '')).toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
     });
+    // "recentes" mantém a ordem que já vem do Firestore
+    if (state.sort === 'nome') {
+      lista.sort(function (a, b) { return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'); });
+    } else if (state.sort === 'estoque') {
+      lista.sort(function (a, b) { return (toNumber(a.quantidade) || 0) - (toNumber(b.quantidade) || 0); });
+    } else if (state.sort === 'valor') {
+      lista.sort(function (a, b) { return valorEmEstoque(b) - valorEmEstoque(a); });
+    }
+    return lista;
   }
 
   function renderForm() {
@@ -1165,7 +1459,12 @@
     var items = filteredItems();
     var html = '<div class="ct-page-header"><h2>Tecidos</h2><p>Seu estoque de tecidos, linhas e aviamentos.</p></div>';
     html += '<div class="ct-toolbar">' +
-      '<input class="ct-search" id="ct-search-input" placeholder="Buscar por nome, marca ou categoria" value="' + esc(state.search) + '" />' +
+      '<input class="ct-search" id="ct-search-input" type="search" placeholder="Buscar por nome, marca ou categoria" value="' + esc(state.search) + '" />' +
+      '<select class="ct-sort" id="ct-sort-select" aria-label="Ordenar">' +
+        [['recentes', 'Mais recentes'], ['nome', 'Nome (A–Z)'], ['estoque', 'Menor estoque'], ['valor', 'Maior valor em estoque']].map(function (o) {
+          return '<option value="' + o[0] + '"' + (state.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') +
+      '</select>' +
       '<button class="ct-btn" id="ct-open-new">+ Novo item</button>' +
       '</div>';
     html += renderChips();
@@ -1198,7 +1497,7 @@
     var v = state.roupaDraft || { nome: '', tecidosVinculados: [] };
     var checkboxes = state.items.length === 0
       ? '<p style="font-size:13px;color:var(--ink-soft)">Cadastre tecidos na aba Tecidos antes de criar uma roupa.</p>'
-      : state.items.slice().sort(function (a, b) { return a.nome.localeCompare(b.nome); }).map(function (it) {
+      : state.items.slice().sort(function (a, b) { return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'); }).map(function (it) {
           var checked = v.tecidosVinculados.indexOf(it.id) > -1;
           return '<label class="ct-check-row"><input type="checkbox" class="ct-r-tecido-check" value="' + esc(it.id) + '"' + (checked ? ' checked' : '') + ' /> ' +
             esc(it.nome) + ' <span class="ct-check-stock">(' + formatarNumero(it.quantidade) + ' disponível)</span></label>';
@@ -1370,7 +1669,7 @@
     var statusKey = disp.linhas.length === 0 ? 'baixo' : (disp.completo ? 'normal' : 'sem');
     var statusLabel = disp.linhas.length === 0 ? 'Sem lista de materiais' : (disp.completo ? 'Você tem tudo' : (disp.faltaEscolher ? 'Escolha o tecido de cada material' : 'Faltam materiais'));
 
-    var itensOrdenados = state.items.slice().sort(function (a, b) { return a.nome.localeCompare(b.nome); });
+    var itensOrdenados = state.items.slice().sort(function (a, b) { return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'); });
 
     var materiaisHtml = disp.linhas.map(function (l, idx) {
       var options = '<option value="">Selecione o tecido...</option>' +
@@ -1578,7 +1877,14 @@
       '</div>';
   }
 
+  function fecharModalAtual() {
+    if (state.activeTab === 'tecidos' && state.formOpen) closeForm();
+    else if (state.activeTab === 'roupas' && state.roupaFormOpen) closeRoupaForm();
+  }
+
   function render() {
+    clearTimeout(renderTimer);
+    renderTimer = null;
     if (!currentUser) return;
     syncDraftFromDOM();
     syncRoupaDraftFromDOM();
@@ -1591,25 +1897,81 @@
     }
 
     var root = document.getElementById('ct-root');
-    if (!state.loaded || !state.roupasLoaded) { root.innerHTML = '<div class="ct-loading">Carregando catálogo...</div>'; return; }
-
-    if (state.dataError) {
-      root.innerHTML =
-        '<div class="ct-empty"><b>Não foi possível acessar seus dados</b>' +
-        'Erro: ' + esc(state.dataError) + '.<br/>Confira se as regras do Firestore foram <b>publicadas</b> no console do Firebase (Firestore Database &gt; Regras &gt; botão Publicar).' +
-        '</div>';
+    if (!state.loaded || !state.roupasLoaded) {
+      document.body.classList.remove('ct-modal-open');
+      root.innerHTML = '<div class="ct-loading">Carregando catálogo...</div>';
       return;
     }
 
-    var html;
-    if (state.activeTab === 'roupas') html = renderRoupasTab();
-    else if (state.activeTab === 'moldes') html = renderMoldesTab();
-    else if (state.activeTab === 'config') html = renderConfigTab();
-    else if (state.activeTab === 'dashboard') html = renderDashboardTab();
-    else html = renderTecidosTab();
+    if (state.dataError) {
+      document.body.classList.remove('ct-modal-open');
+      root.innerHTML =
+        '<div class="ct-empty"><b>Não foi possível acessar seus dados</b>' +
+        'Erro: ' + esc(state.dataError) + '.<br/>Confira se as regras do Firestore foram <b>publicadas</b> no console do Firebase (Firestore Database &gt; Regras &gt; botão Publicar).' +
+        '<div class="ct-form-actions ct-center-actions"><button class="ct-btn" id="ct-retry">Tentar novamente</button><button class="ct-btn ct-btn-ghost" id="ct-erro-sair">Sair da conta</button></div>' +
+        '</div>';
+      var retry = document.getElementById('ct-retry');
+      if (retry) retry.addEventListener('click', function () { location.reload(); });
+      var sair = document.getElementById('ct-erro-sair');
+      if (sair) sair.addEventListener('click', fazerLogout);
+      return;
+    }
 
-    root.innerHTML = html;
-    attachEvents();
+    // Guarda foco, cursor e rolagem do formulário: quando chega um dado novo do Firestore
+    // a tela é redesenhada e o usuário não pode perder o que estava digitando.
+    var foco = null;
+    var ae = document.activeElement;
+    if (ae && ae !== root && root.contains(ae)) {
+      foco = { id: ae.id || '', key: (ae.getAttribute && ae.getAttribute('data-key')) || '', s: null, e: null };
+      try { foco.s = ae.selectionStart; foco.e = ae.selectionEnd; } catch (err) {}
+    }
+    var wrapAntigo = root.querySelector('.ct-modal-wrap');
+    var wrapScroll = wrapAntigo ? wrapAntigo.scrollTop : 0;
+
+    try {
+      var html;
+      if (state.activeTab === 'roupas') html = renderRoupasTab();
+      else if (state.activeTab === 'moldes') html = renderMoldesTab();
+      else if (state.activeTab === 'config') html = renderConfigTab();
+      else if (state.activeTab === 'dashboard') html = renderDashboardTab();
+      else html = renderTecidosTab();
+
+      if (state.conexaoLenta) {
+        html = '<div class="ct-banner">Conectando ao servidor... seus dados aparecem assim que a conexão responder.</div>' + html;
+      }
+
+      root.innerHTML = html;
+
+      // Formulários viram uma janela (modal) por cima da página: fica visível sem precisar rolar
+      var ov = root.querySelector('.ct-overlay');
+      if (ov) {
+        var wrap = document.createElement('div');
+        wrap.className = 'ct-modal-wrap';
+        ov.parentNode.insertBefore(wrap, ov);
+        wrap.appendChild(ov);
+        wrap.scrollTop = wrapScroll;
+      }
+      document.body.classList.toggle('ct-modal-open', !!ov);
+
+      attachEvents();
+    } catch (err) {
+      // Qualquer erro de desenho vira uma mensagem com saída, nunca uma tela congelada
+      console.error('Erro ao desenhar a tela', err);
+      document.body.classList.remove('ct-modal-open');
+      root.innerHTML = '<div class="ct-empty"><b>Algo deu errado ao montar a tela</b>' + esc(err && err.message) +
+        '<div class="ct-form-actions ct-center-actions"><button class="ct-btn" id="ct-retry">Recarregar</button></div></div>';
+      var r2 = document.getElementById('ct-retry');
+      if (r2) r2.addEventListener('click', function () { location.reload(); });
+      return;
+    }
+
+    if (foco) {
+      var el = foco.id ? document.getElementById(foco.id) : (foco.key ? root.querySelector('[data-key="' + foco.key + '"]') : null);
+      if (el && el !== document.activeElement && typeof el.focus === 'function') {
+        try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); }
+        if (foco.s !== null && foco.s !== undefined) { try { el.setSelectionRange(foco.s, foco.e); } catch (err) {} }
+      }
+    }
 
     if (state.activeTab === 'tecidos' && state.formOpen && state.addingCategory) {
       var nc = document.getElementById('ct-newcat-input');
@@ -1622,17 +1984,22 @@
 
     var searchInput = document.getElementById('ct-search-input');
     if (searchInput) {
+      // Espera a pessoa parar de digitar um instante: redesenhar a lista (com fotos) a cada
+      // letra deixava o app pesado. Foco e cursor são devolvidos pelo render().
       searchInput.addEventListener('input', function (e) {
         state.search = e.target.value;
-        var pos = e.target.selectionStart;
-        render();
-        var again = document.getElementById('ct-search-input');
-        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(render, 160);
       });
     }
 
     var openNew = document.getElementById('ct-open-new');
     if (openNew) openNew.addEventListener('click', openNewForm);
+
+    var sortSel = document.getElementById('ct-sort-select');
+    if (sortSel) sortSel.addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+    var lowChip = root.querySelector('[data-lowchip]');
+    if (lowChip) lowChip.addEventListener('click', function () { state.onlyLow = !state.onlyLow; render(); });
 
     root.querySelectorAll('[data-catchip]').forEach(function (el) {
       el.addEventListener('click', function () {
@@ -1748,10 +2115,8 @@
     if (moldeSearch) {
       moldeSearch.addEventListener('input', function (e) {
         state.moldeSearch = e.target.value;
-        var pos = e.target.selectionStart;
-        render();
-        var again = document.getElementById('ct-molde-search-input');
-        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(render, 160);
       });
     }
     root.querySelectorAll('[data-moldechip]').forEach(function (el) {
@@ -1787,5 +2152,27 @@
       saveTema();
       render();
     });
+
+    // ---- Atalhos de teclado ----
+    root.querySelectorAll('.ct-overlay input:not([type="file"]):not([type="checkbox"])').forEach(function (el) {
+      el.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var btn = e.target.id === 'ct-newcat-input'
+          ? document.getElementById('ct-confirm-newcat')
+          : (document.getElementById('ct-submit-form') || document.getElementById('ct-roupa-submit-form'));
+        if (btn && !btn.disabled) btn.click();
+      });
+    });
+    if (entradaInput) entradaInput.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var ok = root.querySelector('[data-confirmar-entrada]');
+      if (ok) ok.click();
+    });
   }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && currentUser) fecharModalAtual();
+  });
 })();
