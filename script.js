@@ -45,7 +45,7 @@
   } catch (e) {}
 
   var CATEGORY_COLORS = [
-    { color: '#B23A2E', bg: '#F4E0DD' },
+    { color: '#3A4A6B', bg: '#F4E0DD' },
     { color: '#3A4A6B', bg: '#DEE3EC' },
     { color: '#B9812A', bg: '#F2E4CC' },
     { color: '#5C6B4E', bg: '#E1E6DA' },
