@@ -1878,28 +1878,36 @@
 
   // Abas do menu lateral. "key" precisa bater com state.activeTab / render().
   var NAV_ITEMS = [
-    { key: 'dashboard', label: 'Dashboard', icon: '&#9638;' },
-    { key: 'tecidos', label: 'Tecidos', icon: '&#9776;' },
-    { key: 'roupas', label: 'Roupas', icon: '&#9733;' },
-    { key: 'moldes', label: 'Moldes', icon: '&#9998;' },
-    { key: 'config', label: 'Configurações', icon: '&#9881;' }
+    { key: 'dashboard', label: 'Dashboard', short: 'Início', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
+    { key: 'tecidos', label: 'Tecidos', icon: 'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4' },
+    { key: 'roupas', label: 'Roupas', icon: 'M8 4l-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0z' },
+    { key: 'moldes', label: 'Moldes', icon: 'M5 3h10l4 4v14H5z M8 17l8-8 M9 13l2 2 M12 10l2 2' },
+    { key: 'config', label: 'Configurações', icon: 'M4 7h16 M4 17h16 M8 4v6 M16 14v6' }
   ];
 
-  function renderSidebarNav() {
-    return NAV_ITEMS.map(function (item) {
-      return '<div class="ct-nav-item' + (state.activeTab === item.key ? ' active' : '') + '" data-tab="' + item.key + '">' +
-        '<span class="ct-nav-icon">' + item.icon + '</span><span>' + item.label + '</span>' +
-        '</div>';
+  function renderSidebarNav(mobile) {
+    var items = mobile ? NAV_ITEMS.slice(0, 4) : NAV_ITEMS;
+    return items.map(function (item, index) {
+      var active = state.activeTab === item.key;
+      var button = '<button type="button" class="ct-nav-item' + (active ? ' active' : '') + '" data-tab="' + item.key + '"' + (active ? ' aria-current="page"' : '') + '>' +
+        '<span class="ct-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + item.icon + '"/></svg></span><span>' + (mobile && item.short ? item.short : item.label) + '</span></button>';
+      if (mobile && index === 1) button += '<button type="button" class="ct-mobile-add" aria-label="Cadastrar tecido"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>';
+      return button;
     }).join('');
   }
 
-  function attachSidebarEvents() {
-    var nav = document.getElementById('ct-nav');
+  function attachSidebarEvents(nav) {
     if (!nav) return;
     nav.querySelectorAll('[data-tab]').forEach(function (el) {
       el.addEventListener('click', function () {
         state.activeTab = el.getAttribute('data-tab');
         render();
+        var heading = document.querySelector('#ct-root h2, #ct-root h1');
+        if (heading) {
+          heading.setAttribute('tabindex', '-1');
+          heading.focus();
+        }
+        window.scrollTo(0, 0);
       });
     });
   }
@@ -2067,7 +2075,26 @@
     var nav = document.getElementById('ct-nav');
     if (nav) {
       nav.innerHTML = renderSidebarNav();
-      attachSidebarEvents();
+      attachSidebarEvents(nav);
+    }
+
+    var mobileNav = document.getElementById('ct-mobile-nav');
+    if (!mobileNav && nav) {
+      mobileNav = document.createElement('nav');
+      mobileNav.id = 'ct-mobile-nav';
+      mobileNav.className = 'ct-mobile-nav';
+      mobileNav.setAttribute('aria-label', 'Navegação principal');
+      nav.closest('.ct-shell').appendChild(mobileNav);
+    }
+    if (mobileNav) {
+      mobileNav.innerHTML = renderSidebarNav(true);
+      attachSidebarEvents(mobileNav);
+      var add = mobileNav.querySelector('.ct-mobile-add');
+      add.disabled = !state.loaded || !state.roupasLoaded || Boolean(state.dataError);
+      add.addEventListener('click', function () {
+        state.activeTab = 'tecidos';
+        openNewForm();
+      });
     }
 
     var root = document.getElementById('ct-root');
