@@ -1,0 +1,10 @@
+{
+  "description": "Prepares an imported project for deployment and preview verification, helping teams validate launch setup before publishing.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

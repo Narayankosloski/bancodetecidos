@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+sh .figma/make/build-static
+[[ -f .figma/make/static-output/index.html ]]
+figma make deploy --build-dir .figma/make/static-output
