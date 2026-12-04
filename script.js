@@ -54,25 +54,24 @@
   var EMPTY_DRAFT = { nome: '', categoria: '', quantidade: '', valor: '', estoqueMinimo: '', marca: '', tipoModelo: '', tamanho: '', corEstampa: '', foto: '' };
   var ESTOQUE_MINIMO_PADRAO = 0; // usado quando o tecido antigo não possui esse campo
 
-  // Cores editáveis do site. Ficam salvas em usuarios/{uid}.tema e são aplicadas como
-  // variáveis CSS em #catalogo-app, então mudam tudo que já usa var(--thread) etc.
-  var TEMA_PADRAO = {
-    thread: '#B23A2E',
-    indigo: '#3A4A6B',
-    mustard: '#B9812A',
-    sage: '#5C6B4E',
-    bg: '#EDE6D8',
-    surface: '#FBF8F2',
-    ink: '#2B2419'
+  // Temas prontos. Verde / amarelo / vermelho do estoque NÃO entram aqui: são fixos no CSS.
+  var TEMAS = {
+    claro:  { nome: 'Claro',  thread: '#3347C4', bg: '#F1F2F7', surface: '#FFFFFF', ink: '#151A36', side: '#151A36' },
+    escuro: { nome: 'Escuro', thread: '#8796FF', bg: '#0F1220', surface: '#181C30', ink: '#E8EAF5', side: '#0A0C18' },
+    linho:  { nome: 'Linho',  thread: '#B23A2E', bg: '#EDE6D8', surface: '#FBF8F2', ink: '#2B2419', side: '#2B2419' }
   };
-
-  var NAV_ITEMS = [
-    { key: 'dashboard', label: 'Dashboard', icon: '&#9635;' },
-    { key: 'tecidos', label: 'Tecidos', icon: '&#9986;' },
-    { key: 'roupas', label: 'Roupas', icon: '&#128085;' },
-    { key: 'moldes', label: 'Moldes', icon: '&#128204;' },
-    { key: 'config', label: 'Configurações', icon: '&#9881;' }
-  ];
+  var TEMA_CORES = ['thread', 'bg', 'surface', 'ink', 'side'];
+  var TEMA_PADRAO = {
+    v: 2, preset: 'claro',
+    thread: TEMAS.claro.thread, bg: TEMAS.claro.bg, surface: TEMAS.claro.surface, ink: TEMAS.claro.ink, side: TEMAS.claro.side,
+    tamanho: 'normal', fonte: 'moderna'
+  };
+  var TAMANHOS = { pequena: 0.92, normal: 1, grande: 1.14 };
+  var FONTES = {
+    moderna: "'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    classica: "Georgia, 'Times New Roman', serif",
+    simples: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+  };
 
   var state = {
     items: [],
@@ -576,7 +575,7 @@
   //  2) Capacitor.registerPlugin('FirebaseAuthentication')
   //  3) a ponte nativa direta (Capacitor.nativePromise), que sempre existe dentro do app
   var firebaseAuthPlugin = null;
-    function obterPluginLogin() {
+  function obterPluginLogin() {
     if (firebaseAuthPlugin) return firebaseAuthPlugin;
 
     // plugin empacotado no auth-bridge.bundle.js
@@ -599,7 +598,6 @@
     }
     return firebaseAuthPlugin;
   }
-  
 
   function loginGoogleNativo() {
     var plugin = obterPluginLogin();
@@ -672,7 +670,7 @@
 
       unsubUser = userRef.onSnapshot(function (doc) {
         state.categories = (doc.exists && doc.data().categorias) || [];
-        state.tema = Object.assign({}, TEMA_PADRAO, (doc.exists && doc.data().tema) || {});
+        state.tema = normalizarTema(doc.exists ? doc.data().tema : null);
         applyTema(state.tema);
         state.loaded = true;
         state.dataError = null;
@@ -762,24 +760,100 @@
 
   // ---------- Tema (cores editáveis, salvas por conta) ----------
 
+  function hexParaRgb(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return null;
+    var n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbParaHex(rgb) {
+    return '#' + rgb.map(function (x) {
+      return ('0' + Math.max(0, Math.min(255, Math.round(x))).toString(16)).slice(-2);
+    }).join('');
+  }
+
+  // Mistura a com b; t = quanto de b entra (0 a 1)
+  function misturar(a, b, t) {
+    var ra = hexParaRgb(a), rb = hexParaRgb(b);
+    if (!ra || !rb) return a;
+    return rgbParaHex([0, 1, 2].map(function (i) { return ra[i] * (1 - t) + rb[i] * t; }));
+  }
+
+  function luminancia(hex) {
+    var c = hexParaRgb(hex);
+    if (!c) return 0;
+    var l = c.map(function (v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+  }
+
+  function contraste(a, b) {
+    var la = luminancia(a), lb = luminancia(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+
+  // Letra branca ou quase preta, a que ficar mais legível sobre o fundo dado
+  function corSobre(fundo) {
+    return contraste(fundo, '#FFFFFF') >= contraste(fundo, '#10131F') ? '#FFFFFF' : '#10131F';
+  }
+
+  function normalizarTema(salvo) {
+    var t = Object.assign({}, TEMA_PADRAO);
+    // Tema salvo no formato antigo (sem v:2) é ignorado: volta ao padrão claro
+    if (!salvo || salvo.v !== 2) return t;
+    Object.keys(TEMA_PADRAO).forEach(function (k) { if (salvo[k] !== undefined) t[k] = salvo[k]; });
+    TEMA_CORES.forEach(function (k) { if (!hexParaRgb(t[k])) t[k] = TEMA_PADRAO[k]; });
+    if (!TAMANHOS[t.tamanho]) t.tamanho = 'normal';
+    if (!FONTES[t.fonte]) t.fonte = 'moderna';
+    if (!TEMAS[t.preset]) t.preset = 'personalizado';
+    return t;
+  }
+
   function applyTema(tema) {
     var app = document.getElementById('catalogo-app');
     if (!app) return;
-    Object.keys(TEMA_PADRAO).forEach(function (key) {
-      app.style.setProperty('--' + key, (tema && tema[key]) || TEMA_PADRAO[key]);
-    });
-    // Tons derivados: o hover/valores acompanham a cor de destaque escolhida
-    var thread = (tema && tema.thread) || TEMA_PADRAO.thread;
-    app.style.setProperty('--thread-dark', escurecerHex(thread, 0.32));
-    var bg = (tema && tema.bg) || TEMA_PADRAO.bg;
-    document.body.style.background = bg; // sem faixa branca ao rolar além do conteúdo (celular)
+    var t = Object.assign({}, TEMA_PADRAO, tema || {});
+    var escuro = luminancia(t.bg) < 0.25;
+    var s = app.style;
+
+    s.setProperty('--thread', t.thread);
+    s.setProperty('--bg', t.bg);
+    s.setProperty('--surface', t.surface);
+    s.setProperty('--ink', t.ink);
+    s.setProperty('--side', t.side);
+
+    // Derivadas: calculadas para a leitura funcionar em qualquer combinação de cores
+    s.setProperty('--ink-soft', misturar(t.ink, t.surface, 0.28));
+    s.setProperty('--line', misturar(t.surface, t.ink, 0.14));
+    s.setProperty('--thread-dark', escuro ? misturar(t.thread, '#FFFFFF', 0.25) : escurecerHex(t.thread, 0.32));
+    s.setProperty('--on-thread', corSobre(t.thread));
+
+    var sideInk = corSobre(t.side);
+    var claroNoEscuro = sideInk === '#FFFFFF';
+    s.setProperty('--side-ink', sideInk);
+    s.setProperty('--side-soft', claroNoEscuro ? 'rgba(255,255,255,.72)' : 'rgba(16,19,31,.7)');
+    s.setProperty('--side-hover', claroNoEscuro ? 'rgba(255,255,255,.09)' : 'rgba(16,19,31,.08)');
+    s.setProperty('--side-line', claroNoEscuro ? 'rgba(255,255,255,.14)' : 'rgba(16,19,31,.14)');
+
+    s.setProperty('--fs', String(TAMANHOS[t.tamanho] || 1));
+    s.setProperty('--font', FONTES[t.fonte] || FONTES.moderna);
+    app.setAttribute('data-modo', escuro ? 'escuro' : 'claro');
+
+    // Cores de estoque são fixas no CSS: remove qualquer valor antigo que tenha ficado
+    ['--mustard', '--sage', '--indigo'].forEach(function (v) { s.removeProperty(v); });
+
+    document.body.style.background = t.bg; // sem faixa de outra cor ao rolar além do conteúdo (celular)
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', bg);
+    if (meta) meta.setAttribute('content', t.bg);
   }
 
   function saveTema() {
     if (!userRef) return;
-    userRef.set({ tema: state.tema }, { merge: true }).catch(function (e) {
+    // mergeFields troca o campo "tema" inteiro (apaga as chaves antigas: mustard, sage, indigo)
+    userRef.set({ tema: state.tema }, { mergeFields: ['tema'] }).catch(function (e) {
       console.error('Erro ao salvar tema', e);
     });
   }
@@ -1897,31 +1971,76 @@
   // ---------- Configurações (tema) ----------
 
   var TEMA_CAMPOS = [
-    { key: 'thread', label: 'Cor de destaque' },
-    { key: 'indigo', label: 'Cor secundária' },
-    { key: 'mustard', label: 'Cor de aviso' },
-    { key: 'sage', label: 'Cor de sucesso' },
-    { key: 'bg', label: 'Fundo da página' },
-    { key: 'surface', label: 'Fundo dos cards' },
-    { key: 'ink', label: 'Cor do texto' }
+    { key: 'thread', label: 'Cor de destaque', desc: 'Botões, links, filtro ativo e contorno ao selecionar' },
+    { key: 'bg', label: 'Fundo da página', desc: 'A cor que fica atrás dos cards' },
+    { key: 'surface', label: 'Fundo dos cards', desc: 'Cards, campos e janelas de cadastro' },
+    { key: 'ink', label: 'Cor das letras', desc: 'Todo o texto. As letras mais claras se ajustam sozinhas' },
+    { key: 'side', label: 'Barra lateral', desc: 'O menu à esquerda. A cor do texto dele se ajusta sozinha' }
   ];
+  var TEMA_TAMANHOS = [['pequena', 'Pequena'], ['normal', 'Normal'], ['grande', 'Grande']];
+  var TEMA_FONTES = [['moderna', 'Moderna'], ['classica', 'Clássica'], ['simples', 'Simples']];
+
+  function avisoContraste(t) {
+    if (contraste(t.ink, t.surface) < 4.5 || contraste(t.ink, t.bg) < 4.5) {
+      return 'As letras estão com pouco contraste sobre o fundo e podem ficar difíceis de ler. Escolha uma cor de letra bem mais clara ou mais escura que o fundo.';
+    }
+    return '';
+  }
 
   function renderConfigTab() {
     var t = state.tema || TEMA_PADRAO;
+
+    var presets = Object.keys(TEMAS).map(function (k) {
+      var c = TEMAS[k];
+      return '<button type="button" class="ct-preset' + (t.preset === k ? ' active' : '') + '" data-tema-preset="' + k + '">' +
+        '<span class="ct-preset-preview" style="background:' + c.bg + '">' +
+        '<span class="ct-preset-side" style="background:' + c.side + '"></span>' +
+        '<span class="ct-preset-card" style="background:' + c.surface + '"><i style="background:' + c.ink + '"></i><i style="background:' + c.thread + '"></i></span>' +
+        '</span><span class="ct-preset-nome">' + esc(c.nome) + '</span></button>';
+    }).join('');
+
     var swatches = TEMA_CAMPOS.map(function (c) {
       return '<div class="ct-theme-swatch">' +
-        '<label>' + c.label + '</label>' +
+        '<label>' + c.label + '</label><small>' + c.desc + '</small>' +
         '<input type="color" class="ct-tema-input" data-tema-key="' + c.key + '" value="' + esc(t[c.key] || TEMA_PADRAO[c.key]) + '" />' +
         '</div>';
     }).join('');
 
+    function seg(attr, lista, atual, comFonte) {
+      return '<div class="ct-seg" role="group">' + lista.map(function (o) {
+        return '<button type="button" class="ct-seg-btn' + (atual === o[0] ? ' active' : '') + '" ' + attr + '="' + o[0] + '"' +
+          (comFonte ? ' style="font-family:' + FONTES[o[0]].replace(/"/g, '&quot;') + '"' : '') + '>' + o[1] + '</button>';
+      }).join('') + '</div>';
+    }
+
     return '' +
-      '<div class="ct-page-header"><h2>Configurações</h2><p>Personalize as cores do catálogo. Fica salvo na sua conta e vale para qualquer aparelho.</p></div>' +
-      '<div class="ct-dash-section">' +
-      '<h3>Aparência</h3>' +
+      '<div class="ct-page-header"><h2>Configurações</h2><p>Escolha um tema ou ajuste as cores e as letras. Fica salvo na sua conta e vale para qualquer aparelho.</p></div>' +
+
+      '<div class="ct-dash-section"><h3>Tema</h3>' +
+      '<div class="ct-preset-grid">' + presets + '</div>' +
+      '</div>' +
+
+      '<div class="ct-dash-section"><h3>Cores</h3>' +
+      '<p class="ct-config-intro">Mexer em qualquer cor cria um tema personalizado. Você pode voltar a um tema pronto quando quiser.</p>' +
       '<div class="ct-theme-grid">' + swatches + '</div>' +
-      '<div class="ct-form-actions"><button class="ct-btn ct-btn-ghost" id="ct-tema-restaurar">Restaurar cores padrão</button></div>' +
-      '</div>';
+      '<div class="ct-aviso" id="ct-contraste-aviso" role="status">' + esc(avisoContraste(t)) + '</div>' +
+      '</div>' +
+
+      '<div class="ct-dash-section"><h3>Letras</h3>' +
+      '<div class="ct-config-row">' +
+      '<div class="ct-config-group"><label>Tamanho</label>' + seg('data-tema-tamanho', TEMA_TAMANHOS, t.tamanho, false) + '</div>' +
+      '<div class="ct-config-group"><label>Estilo</label>' + seg('data-tema-fonte', TEMA_FONTES, t.fonte, true) + '</div>' +
+      '</div></div>' +
+
+      '<div class="ct-dash-section"><h3>Cores do estoque</h3>' +
+      '<p class="ct-config-intro">Estas três cores têm significado fixo e não mudam com o tema, para você nunca confundir o estado de um tecido.</p>' +
+      '<div class="ct-legenda">' +
+      '<div><span class="ct-stock-label ct-stock-normal">Estoque normal</span><span>acima do estoque mínimo</span></div>' +
+      '<div><span class="ct-stock-label ct-stock-baixo">Estoque baixo</span><span>no estoque mínimo ou abaixo dele</span></div>' +
+      '<div><span class="ct-stock-label ct-stock-sem">Sem estoque</span><span>quantidade zerada</span></div>' +
+      '</div></div>' +
+
+      '<div class="ct-form-actions"><button class="ct-btn ct-btn-ghost" id="ct-tema-restaurar">Restaurar tema padrão</button></div>';
   }
 
   function fecharModalAtual() {
@@ -2184,14 +2303,49 @@
     });
 
     // ---- Configurações (tema) ----
+    root.querySelectorAll('[data-tema-preset]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var nome = el.getAttribute('data-tema-preset');
+        var p = TEMAS[nome];
+        if (!p) return;
+        var novo = Object.assign({}, state.tema, { preset: nome });
+        TEMA_CORES.forEach(function (k) { novo[k] = p[k]; });
+        state.tema = novo;
+        applyTema(state.tema);
+        saveTema();
+        render();
+      });
+    });
+
     root.querySelectorAll('.ct-tema-input').forEach(function (el) {
       el.addEventListener('input', function (e) {
-        var key = e.target.getAttribute('data-tema-key');
-        state.tema[key] = e.target.value;
+        state.tema[e.target.getAttribute('data-tema-key')] = e.target.value;
+        state.tema.preset = 'personalizado';
         applyTema(state.tema);
+        root.querySelectorAll('[data-tema-preset]').forEach(function (b) { b.classList.remove('active'); });
+        var aviso = document.getElementById('ct-contraste-aviso');
+        if (aviso) aviso.textContent = avisoContraste(state.tema);
       });
-      el.addEventListener('change', function () { saveTema(); });
+      el.addEventListener('change', function () { saveTema(); render(); });
     });
+
+    root.querySelectorAll('[data-tema-tamanho]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        state.tema.tamanho = el.getAttribute('data-tema-tamanho');
+        applyTema(state.tema);
+        saveTema();
+        render();
+      });
+    });
+    root.querySelectorAll('[data-tema-fonte]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        state.tema.fonte = el.getAttribute('data-tema-fonte');
+        applyTema(state.tema);
+        saveTema();
+        render();
+      });
+    });
+
     var restaurarTema = document.getElementById('ct-tema-restaurar');
     if (restaurarTema) restaurarTema.addEventListener('click', function () {
       state.tema = Object.assign({}, TEMA_PADRAO);
@@ -2222,4 +2376,4 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && currentUser) fecharModalAtual();
   });
-  })();
+})();
