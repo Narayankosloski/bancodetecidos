@@ -1877,6 +1877,15 @@
 
   // ---------- Sidebar (navegação) ----------
 
+  // Abas do menu lateral. "key" precisa bater com state.activeTab / render().
+  var NAV_ITEMS = [
+    { key: 'dashboard', label: 'Dashboard', icon: '&#9638;' },
+    { key: 'tecidos', label: 'Tecidos', icon: '&#9776;' },
+    { key: 'roupas', label: 'Roupas', icon: '&#9733;' },
+    { key: 'moldes', label: 'Moldes', icon: '&#9998;' },
+    { key: 'config', label: 'Configurações', icon: '&#9881;' }
+  ];
+
   function renderSidebarNav() {
     return NAV_ITEMS.map(function (item) {
       return '<div class="ct-nav-item' + (state.activeTab === item.key ? ' active' : '') + '" data-tab="' + item.key + '">' +
