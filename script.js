@@ -1906,8 +1906,8 @@
 
   // ---------- Dashboard ----------
 
-  function statCard(label, value, accent) {
-    return '<div class="ct-stat-card">' +
+  function statCard(label, value, accent, stockValue) {
+    return '<div class="ct-stat-card"' + (stockValue ? ' style="border-color: rgb(0, 0, 0)"' : '') + '>' +
       '<div class="ct-stat-label">' + esc(label) + '</div>' +
       '<div class="ct-stat-value' + (accent ? ' ct-accent' : '') + '">' + esc(value) + '</div>' +
       '</div>';
@@ -1931,10 +1931,10 @@
       totalConsumidoValor += toNumber(r.totalConsumidoValor) || 0;
     });
 
-    var statCards = '<div class="ct-stat-grid">' +
+    var statCards = '<div class="ct-stat-grid" style="border-width: 0; border-style: none; border-color: rgba(0, 0, 0, 0); box-shadow: 0 4px 4px 0 rgba(0, 0, 0, 0.25); --figma-make-local-effect-type: DROP_SHADOW">' +
       statCard('Tecidos cadastrados', state.items.length) +
       statCard('Em estoque', fmtMetros(totalMetros)) +
-      statCard('Valor em estoque', fmtMoney(totalValorEstoque), true) +
+      statCard('Valor em estoque', fmtMoney(totalValorEstoque), true, true) +
       statCard('Roupas cadastradas', state.roupas.length) +
       statCard('Consumido no total', fmtMetros(totalConsumidoMetros)) +
       statCard('Gasto total em consumo', fmtMoney(totalConsumidoValor), true) +
@@ -1970,7 +1970,7 @@
         }).join('');
 
     return '' +
-      '<div class="ct-page-header"><h2>Dashboard</h2><p>Visão geral do seu estoque de tecidos e roupas.</p></div>' +
+      '<div class="ct-page-header"><h2 style="font-size: 30px">Dashboard</h2><p>Visão geral do seu estoque de tecidos e roupas.</p></div>' +
       statCards +
       '<div class="ct-dash-section"><h3>Alertas de estoque</h3>' + alertasHtml + '</div>' +
       '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>';

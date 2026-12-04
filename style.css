@@ -172,6 +172,11 @@ body.ct-modal-open { overflow: hidden; }
   .ct-menu-btn:active { transform: scale(.96); }
   .ct-menu-btn span { display: block; width: 18px; height: 2px; border-radius: 2px; background: var(--ink); }
   .ct-topbar-title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: calc(16px * var(--fs)); letter-spacing: -0.015em; }
+  #catalogo-app .ct-topbar > .ct-topbar-title {
+    padding-left: clamp(0px, (100vw - 280px) / 2, 227px);
+    padding-right: clamp(0px, (100vw - 280px) / 2, 227px);
+    justify-content: flex-start;
+  }
 
   .ct-sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; z-index: 50;
