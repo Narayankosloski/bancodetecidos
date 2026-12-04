@@ -346,8 +346,7 @@
     var criar = loginModo === 'criar';
     root.innerHTML =
       '<div class="ct-login-box">' +
-        '<div class="ct-login-logo"><span class="ct-brand-dot"></span></div>' +
-        '<h1 class="ct-login-title">Catálogo de tecidos</h1>' +
+        '<h1 class="ct-login-title" style="font-size: 30px">bem-vindo ao seu Ateliê</h1>' +
         '<p class="ct-login-sub">' + (criar
           ? 'Crie sua conta para guardar o seu estoque na nuvem, em qualquer aparelho.'
           : 'Entre para acessar seu catálogo. Cada conta tem o seu próprio estoque, salvo automaticamente.') + '</p>' +
