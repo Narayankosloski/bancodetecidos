@@ -3,3 +3,12 @@ www/
 android/app/build/
 android/.gradle/
 android/local.properties
+.env
+.env.*
+*.json.key
+serviceAccount*.json
+node_modules/
+*.keystore
+*.jks
+keystore.properties
+android/keystore.properties

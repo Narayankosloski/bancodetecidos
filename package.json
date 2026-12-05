@@ -20,11 +20,12 @@
   },
   "homepage": "https://github.com/Narayankosloski/bancodetecidos#readme",
   "dependencies": {
-    "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor-firebase/app-check": "^5.4.1",
+    "@capacitor-firebase/authentication": "^5.4.1",
     "@capacitor/android": "^8.5.1",
     "@capacitor/cli": "^8.5.1",
     "@capacitor/core": "^8.5.1",
-    "firebase": "^12.19.0"
+    "firebase": "^9.14.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
