@@ -300,20 +300,65 @@
     if (!bar) return;
     if (currentUser) {
       var nome = currentUser.displayName || currentUser.email || 'Minha conta';
-      var avatar = currentUser.photoURL
-        ? '<img class="ct-avatar" src="' + esc(currentUser.photoURL) + '" alt="" referrerpolicy="no-referrer" />'
-        : '<span class="ct-avatar ct-avatar-ini">' + esc(nome.charAt(0).toUpperCase()) + '</span>';
+      var key = 'ct-avatar:' + currentUser.uid;
+      var localPhoto = '';
+      try { localPhoto = localStorage.getItem(key) || ''; } catch (_) {}
+      var photo = localPhoto || currentUser.photoURL;
+      var initial = '<span class="ct-avatar ct-avatar-ini">' + esc(nome.charAt(0).toUpperCase()) + '</span>';
+      var avatar = photo
+        ? '<img class="ct-avatar" src="' + esc(photo) + '" alt="" referrerpolicy="no-referrer" />'
+        : initial;
       bar.innerHTML =
         '<div class="ct-authbar">' +
           '<div class="ct-authbar-user">' +
-            avatar +
+            '<button type="button" class="ct-avatar-picker" aria-label="Alterar foto de perfil">' + avatar + '</button>' +
             '<div class="ct-authbar-text"><span class="ct-authbar-name">' + esc(nome) + '</span>' +
             (currentUser.displayName && currentUser.email ? '<small>' + esc(currentUser.email) + '</small>' : '') + '</div>' +
           '</div>' +
+          '<input type="file" hidden accept="image/jpeg,image/png,image/webp" />' +
+          '<small>Foto salva neste navegador.</small>' +
+          (localPhoto ? '<button type="button" class="ct-btn ct-btn-ghost ct-avatar-remove">Remover foto</button>' : '') +
+          '<div class="ct-avatar-status" role="status"></div>' +
           '<button class="ct-btn ct-btn-ghost" id="ct-logout-btn">Sair</button>' +
         '</div>';
       var logoutBtn = document.getElementById('ct-logout-btn');
       if (logoutBtn) logoutBtn.addEventListener('click', fazerLogout);
+      var picker = bar.querySelector('.ct-avatar-picker');
+      var fileInput = bar.querySelector('input[type=file]');
+      var status = bar.querySelector('.ct-avatar-status');
+      var image = picker.querySelector('img');
+      if (image) {
+        var fallback = function () { picker.innerHTML = initial; };
+        image.addEventListener('error', fallback);
+        if (image.complete && !image.naturalWidth) fallback();
+      }
+      picker.addEventListener('click', function (event) { event.stopPropagation(); fileInput.click(); });
+      fileInput.addEventListener('change', function () {
+        var file = fileInput.files[0];
+        fileInput.value = '';
+        if (!file) return;
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 2 * 1024 * 1024) {
+          status.textContent = 'Escolha uma imagem JPG, PNG ou WebP de até 2 MB.';
+          return;
+        }
+        var reader = new FileReader();
+        reader.onerror = function () { status.textContent = 'Não foi possível abrir a imagem.'; };
+        reader.onload = function () {
+          if (!currentUser || key !== 'ct-avatar:' + currentUser.uid) return;
+          try {
+            localStorage.setItem(key, reader.result);
+            renderAuthBar();
+            bar.querySelector('.ct-avatar-picker').focus();
+          } catch (_) { status.textContent = 'Não foi possível salvar a foto neste navegador.'; }
+        };
+        reader.readAsDataURL(file);
+      });
+      var remove = bar.querySelector('.ct-avatar-remove');
+      if (remove) remove.addEventListener('click', function (event) {
+        event.stopPropagation();
+        try { localStorage.removeItem(key); renderAuthBar(); bar.querySelector('.ct-avatar-picker').focus(); }
+        catch (_) { status.textContent = 'Não foi possível remover a foto.'; }
+      });
     } else {
       bar.innerHTML = '';
     }
