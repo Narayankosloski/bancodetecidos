@@ -56,14 +56,15 @@
 
   // Temas prontos. Verde / amarelo / vermelho do estoque NÃO entram aqui: são fixos no CSS.
   var TEMAS = {
+    atelier: { nome: 'Ateliê Noir', thread: '#FF827D', bg: '#131720', surface: '#202633', ink: '#F4F5F9', side: '#171B25' },
     claro:  { nome: 'Claro',  thread: '#3347C4', bg: '#F1F2F7', surface: '#FFFFFF', ink: '#151A36', side: '#151A36' },
     escuro: { nome: 'Escuro', thread: '#8796FF', bg: '#0F1220', surface: '#181C30', ink: '#E8EAF5', side: '#0A0C18' },
     linho:  { nome: 'Linho',  thread: '#B23A2E', bg: '#EDE6D8', surface: '#FBF8F2', ink: '#2B2419', side: '#2B2419' }
   };
   var TEMA_CORES = ['thread', 'bg', 'surface', 'ink', 'side'];
   var TEMA_PADRAO = {
-    v: 2, preset: 'claro',
-    thread: TEMAS.claro.thread, bg: TEMAS.claro.bg, surface: TEMAS.claro.surface, ink: TEMAS.claro.ink, side: TEMAS.claro.side,
+    v: 2, preset: 'atelier',
+    thread: TEMAS.atelier.thread, bg: TEMAS.atelier.bg, surface: TEMAS.atelier.surface, ink: TEMAS.atelier.ink, side: TEMAS.atelier.side,
     tamanho: 'normal', fonte: 'moderna'
   };
   var TAMANHOS = { pequena: 0.92, normal: 1, grande: 1.14 };
@@ -345,7 +346,14 @@
     var root = document.getElementById('ct-root');
     var criar = loginModo === 'criar';
     root.innerHTML =
+      '<div class="ct-login-stage">' +
+      '<aside class="ct-login-editorial">' +
+        '<span class="ct-editorial-tag">CATÁLOGO DE TECIDOS</span>' +
+        '<svg class="ct-editorial-art" viewBox="0 0 400 280" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M-25 220C90 220 65 35 182 35s87 152 196 152h50"/><path d="M-25 235C106 235 79 50 182 50s77 152 196 152h50"/><path d="M-25 250C122 250 93 65 182 65s67 152 196 152h50"/><path d="M-25 265C138 265 107 80 182 80s57 152 196 152h50"/><circle cx="306" cy="75" r="37"/><circle cx="306" cy="75" r="47" stroke-dasharray="3 6"/></g></svg>' +
+        '<div><p class="ct-editorial-title">Seu ateliê,<br>em ordem.</p><p class="ct-editorial-copy">Organize tecidos, moldes e peças em um só lugar.</p></div>' +
+      '</aside>' +
       '<div class="ct-login-box">' +
+        '<div class="ct-login-kicker">CATÁLOGO DE TECIDOS</div>' +
         '<h1 class="ct-login-title" style="font-size: 30px">bem-vindo ao seu Ateliê</h1>' +
         '<p class="ct-login-sub">' + (criar
           ? 'Crie sua conta para guardar o seu estoque na nuvem, em qualquer aparelho.'
@@ -367,7 +375,7 @@
           '<button type="button" class="ct-link-btn" id="ct-toggle-modo">' + (criar ? 'Já tenho conta' : 'Criar uma conta') + '</button>' +
         '</div>' +
         '<details class="ct-login-diag"><summary>Informações técnicas</summary><p>' + esc(diagnosticoApp()) + '</p></details>' +
-      '</div>';
+      '</div></div>';
 
     var g = document.getElementById('ct-google-login');
     if (g) g.addEventListener('click', fazerLoginGoogle);

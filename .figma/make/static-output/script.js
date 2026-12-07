@@ -56,14 +56,15 @@
 
   // Temas prontos. Verde / amarelo / vermelho do estoque NÃO entram aqui: são fixos no CSS.
   var TEMAS = {
+    atelier: { nome: 'Ateliê Noir', thread: '#FF827D', bg: '#131720', surface: '#202633', ink: '#F4F5F9', side: '#171B25' },
     claro:  { nome: 'Claro',  thread: '#3347C4', bg: '#F1F2F7', surface: '#FFFFFF', ink: '#151A36', side: '#151A36' },
     escuro: { nome: 'Escuro', thread: '#8796FF', bg: '#0F1220', surface: '#181C30', ink: '#E8EAF5', side: '#0A0C18' },
     linho:  { nome: 'Linho',  thread: '#B23A2E', bg: '#EDE6D8', surface: '#FBF8F2', ink: '#2B2419', side: '#2B2419' }
   };
   var TEMA_CORES = ['thread', 'bg', 'surface', 'ink', 'side'];
   var TEMA_PADRAO = {
-    v: 2, preset: 'claro',
-    thread: TEMAS.claro.thread, bg: TEMAS.claro.bg, surface: TEMAS.claro.surface, ink: TEMAS.claro.ink, side: TEMAS.claro.side,
+    v: 2, preset: 'atelier',
+    thread: TEMAS.atelier.thread, bg: TEMAS.atelier.bg, surface: TEMAS.atelier.surface, ink: TEMAS.atelier.ink, side: TEMAS.atelier.side,
     tamanho: 'normal', fonte: 'moderna'
   };
   var TAMANHOS = { pequena: 0.92, normal: 1, grande: 1.14 };
@@ -346,8 +347,8 @@
     var criar = loginModo === 'criar';
     root.innerHTML =
       '<div class="ct-login-box">' +
-        '<div class="ct-login-logo"><span class="ct-brand-dot"></span></div>' +
-        '<h1 class="ct-login-title">Catálogo de tecidos</h1>' +
+        '<div class="ct-login-kicker">CATÁLOGO DE TECIDOS</div>' +
+        '<h1 class="ct-login-title" style="font-size: 30px">bem-vindo ao seu Ateliê</h1>' +
         '<p class="ct-login-sub">' + (criar
           ? 'Crie sua conta para guardar o seu estoque na nuvem, em qualquer aparelho.'
           : 'Entre para acessar seu catálogo. Cada conta tem o seu próprio estoque, salvo automaticamente.') + '</p>' +
@@ -1879,36 +1880,44 @@
 
   // Abas do menu lateral. "key" precisa bater com state.activeTab / render().
   var NAV_ITEMS = [
-    { key: 'dashboard', label: 'Dashboard', icon: '&#9638;' },
-    { key: 'tecidos', label: 'Tecidos', icon: '&#9776;' },
-    { key: 'roupas', label: 'Roupas', icon: '&#9733;' },
-    { key: 'moldes', label: 'Moldes', icon: '&#9998;' },
-    { key: 'config', label: 'Configurações', icon: '&#9881;' }
+    { key: 'dashboard', label: 'Dashboard', short: 'Início', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
+    { key: 'tecidos', label: 'Tecidos', icon: 'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4' },
+    { key: 'roupas', label: 'Roupas', icon: 'M8 4l-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0z' },
+    { key: 'moldes', label: 'Moldes', icon: 'M5 3h10l4 4v14H5z M8 17l8-8 M9 13l2 2 M12 10l2 2' },
+    { key: 'config', label: 'Configurações', icon: 'M4 7h16 M4 17h16 M8 4v6 M16 14v6' }
   ];
 
-  function renderSidebarNav() {
-    return NAV_ITEMS.map(function (item) {
-      return '<div class="ct-nav-item' + (state.activeTab === item.key ? ' active' : '') + '" data-tab="' + item.key + '">' +
-        '<span class="ct-nav-icon">' + item.icon + '</span><span>' + item.label + '</span>' +
-        '</div>';
+  function renderSidebarNav(mobile) {
+    var items = mobile ? NAV_ITEMS.slice(0, 4) : NAV_ITEMS;
+    return items.map(function (item, index) {
+      var active = state.activeTab === item.key;
+      var button = '<button type="button" class="ct-nav-item' + (active ? ' active' : '') + '" data-tab="' + item.key + '"' + (active ? ' aria-current="page"' : '') + '>' +
+        '<span class="ct-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + item.icon + '"/></svg></span><span>' + (mobile && item.short ? item.short : item.label) + '</span></button>';
+      if (mobile && index === 1) button += '<button type="button" class="ct-mobile-add" aria-label="Cadastrar tecido"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>';
+      return button;
     }).join('');
   }
 
-  function attachSidebarEvents() {
-    var nav = document.getElementById('ct-nav');
+  function attachSidebarEvents(nav) {
     if (!nav) return;
     nav.querySelectorAll('[data-tab]').forEach(function (el) {
       el.addEventListener('click', function () {
         state.activeTab = el.getAttribute('data-tab');
         render();
+        var heading = document.querySelector('#ct-root h2, #ct-root h1');
+        if (heading) {
+          heading.setAttribute('tabindex', '-1');
+          heading.focus();
+        }
+        window.scrollTo(0, 0);
       });
     });
   }
 
   // ---------- Dashboard ----------
 
-  function statCard(label, value, accent) {
-    return '<div class="ct-stat-card">' +
+  function statCard(label, value, accent, stockValue) {
+    return '<div class="ct-stat-card"' + (stockValue ? ' style="border-color: rgb(0, 0, 0)"' : '') + '>' +
       '<div class="ct-stat-label">' + esc(label) + '</div>' +
       '<div class="ct-stat-value' + (accent ? ' ct-accent' : '') + '">' + esc(value) + '</div>' +
       '</div>';
@@ -1932,10 +1941,10 @@
       totalConsumidoValor += toNumber(r.totalConsumidoValor) || 0;
     });
 
-    var statCards = '<div class="ct-stat-grid">' +
+    var statCards = '<div class="ct-stat-grid" style="border-width: 0; border-style: none; border-color: rgba(0, 0, 0, 0); box-shadow: 0 4px 4px 0 rgba(0, 0, 0, 0.25); --figma-make-local-effect-type: DROP_SHADOW">' +
       statCard('Tecidos cadastrados', state.items.length) +
       statCard('Em estoque', fmtMetros(totalMetros)) +
-      statCard('Valor em estoque', fmtMoney(totalValorEstoque), true) +
+      statCard('Valor em estoque', fmtMoney(totalValorEstoque), true, true) +
       statCard('Roupas cadastradas', state.roupas.length) +
       statCard('Consumido no total', fmtMetros(totalConsumidoMetros)) +
       statCard('Gasto total em consumo', fmtMoney(totalConsumidoValor), true) +
@@ -1971,7 +1980,7 @@
         }).join('');
 
     return '' +
-      '<div class="ct-page-header"><h2>Dashboard</h2><p>Visão geral do seu estoque de tecidos e roupas.</p></div>' +
+      '<div class="ct-page-header"><h2 style="font-size: 30px">Dashboard</h2><p>Visão geral do seu estoque de tecidos e roupas.</p></div>' +
       statCards +
       '<div class="ct-dash-section"><h3>Alertas de estoque</h3>' + alertasHtml + '</div>' +
       '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>';
@@ -2068,7 +2077,26 @@
     var nav = document.getElementById('ct-nav');
     if (nav) {
       nav.innerHTML = renderSidebarNav();
-      attachSidebarEvents();
+      attachSidebarEvents(nav);
+    }
+
+    var mobileNav = document.getElementById('ct-mobile-nav');
+    if (!mobileNav && nav) {
+      mobileNav = document.createElement('nav');
+      mobileNav.id = 'ct-mobile-nav';
+      mobileNav.className = 'ct-mobile-nav';
+      mobileNav.setAttribute('aria-label', 'Navegação principal');
+      nav.closest('.ct-shell').appendChild(mobileNav);
+    }
+    if (mobileNav) {
+      mobileNav.innerHTML = renderSidebarNav(true);
+      attachSidebarEvents(mobileNav);
+      var add = mobileNav.querySelector('.ct-mobile-add');
+      add.disabled = !state.loaded || !state.roupasLoaded || Boolean(state.dataError);
+      add.addEventListener('click', function () {
+        state.activeTab = 'tecidos';
+        openNewForm();
+      });
     }
 
     var root = document.getElementById('ct-root');
