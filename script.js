@@ -346,6 +346,12 @@
     var root = document.getElementById('ct-root');
     var criar = loginModo === 'criar';
     root.innerHTML =
+      '<div class="ct-login-stage">' +
+      '<aside class="ct-login-editorial">' +
+        '<span class="ct-editorial-tag">CATÁLOGO DE TECIDOS</span>' +
+        '<svg class="ct-editorial-art" viewBox="0 0 400 280" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M-25 220C90 220 65 35 182 35s87 152 196 152h50"/><path d="M-25 235C106 235 79 50 182 50s77 152 196 152h50"/><path d="M-25 250C122 250 93 65 182 65s67 152 196 152h50"/><path d="M-25 265C138 265 107 80 182 80s57 152 196 152h50"/><circle cx="306" cy="75" r="37"/><circle cx="306" cy="75" r="47" stroke-dasharray="3 6"/></g></svg>' +
+        '<div><p class="ct-editorial-title">Seu ateliê,<br>em ordem.</p><p class="ct-editorial-copy">Organize tecidos, moldes e peças em um só lugar.</p></div>' +
+      '</aside>' +
       '<div class="ct-login-box">' +
         '<div class="ct-login-kicker">CATÁLOGO DE TECIDOS</div>' +
         '<h1 class="ct-login-title" style="font-size: 30px">bem-vindo ao seu Ateliê</h1>' +
@@ -369,7 +375,7 @@
           '<button type="button" class="ct-link-btn" id="ct-toggle-modo">' + (criar ? 'Já tenho conta' : 'Criar uma conta') + '</button>' +
         '</div>' +
         '<details class="ct-login-diag"><summary>Informações técnicas</summary><p>' + esc(diagnosticoApp()) + '</p></details>' +
-      '</div>';
+      '</div></div>';
 
     var g = document.getElementById('ct-google-login');
     if (g) g.addEventListener('click', fazerLoginGoogle);
