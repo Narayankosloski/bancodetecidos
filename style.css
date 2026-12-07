@@ -78,6 +78,8 @@ body.ct-modal-open { overflow: hidden; }
 /* Tema escuro (o JS liga data-modo="escuro" quando o fundo escolhido é escuro) */
 #catalogo-app[data-modo="escuro"] {
   color-scheme: dark;
+  --ink-soft: #BBC4D5;
+  --line: #465065;
   --mustard: #E0A030; --sage: #4FB07A; --danger: #F0675A;
   --ok-bg: #173826;     --ok-ink: #8FDDB0;
   --warn-bg: #3D2E0E;   --warn-ink: #F2C46B;
@@ -376,6 +378,20 @@ body.ct-modal-open { overflow: hidden; }
   background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-md);
 }
 .ct-login-box::before { content: ''; position: absolute; left: 0; right: 0; top: 0; }
+.ct-login-kicker {
+  color: var(--thread-dark);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .13em;
+  margin-bottom: 18px;
+}
+.ct-shell-noauth .ct-content {
+  background: radial-gradient(ellipse at 50% 15%, var(--thread-soft), transparent 58%);
+}
+.ct-shell-noauth .ct-login-box { border-radius: 24px; }
+.ct-login-box .ct-btn, .ct-login-box .ct-google-btn { min-height: 48px; }
+.ct-login-box .ct-btn { border-radius: 999px; }
+.ct-page-header { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .ct-login-box.ct-busy { opacity: .85; }
 .ct-login-logo { width: 54px; height: 54px; margin: 0 auto 14px; border-radius: 16px; background: var(--thread-soft); display: flex; align-items: center; justify-content: center; }
 .ct-login-logo .ct-brand-dot { width: 18px; height: 18px; box-shadow: none; }

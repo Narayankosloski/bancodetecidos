@@ -56,14 +56,15 @@
 
   // Temas prontos. Verde / amarelo / vermelho do estoque NÃO entram aqui: são fixos no CSS.
   var TEMAS = {
+    atelier: { nome: 'Ateliê Noir', thread: '#FF827D', bg: '#131720', surface: '#202633', ink: '#F4F5F9', side: '#171B25' },
     claro:  { nome: 'Claro',  thread: '#3347C4', bg: '#F1F2F7', surface: '#FFFFFF', ink: '#151A36', side: '#151A36' },
     escuro: { nome: 'Escuro', thread: '#8796FF', bg: '#0F1220', surface: '#181C30', ink: '#E8EAF5', side: '#0A0C18' },
     linho:  { nome: 'Linho',  thread: '#B23A2E', bg: '#EDE6D8', surface: '#FBF8F2', ink: '#2B2419', side: '#2B2419' }
   };
   var TEMA_CORES = ['thread', 'bg', 'surface', 'ink', 'side'];
   var TEMA_PADRAO = {
-    v: 2, preset: 'claro',
-    thread: TEMAS.claro.thread, bg: TEMAS.claro.bg, surface: TEMAS.claro.surface, ink: TEMAS.claro.ink, side: TEMAS.claro.side,
+    v: 2, preset: 'atelier',
+    thread: TEMAS.atelier.thread, bg: TEMAS.atelier.bg, surface: TEMAS.atelier.surface, ink: TEMAS.atelier.ink, side: TEMAS.atelier.side,
     tamanho: 'normal', fonte: 'moderna'
   };
   var TAMANHOS = { pequena: 0.92, normal: 1, grande: 1.14 };
@@ -346,6 +347,7 @@
     var criar = loginModo === 'criar';
     root.innerHTML =
       '<div class="ct-login-box">' +
+        '<div class="ct-login-kicker">CATÁLOGO DE TECIDOS</div>' +
         '<h1 class="ct-login-title" style="font-size: 30px">bem-vindo ao seu Ateliê</h1>' +
         '<p class="ct-login-sub">' + (criar
           ? 'Crie sua conta para guardar o seu estoque na nuvem, em qualquer aparelho.'
