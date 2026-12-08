@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "207051802838",
+    "firebase_url": "https://bancodetecidos-511eb-default-rtdb.firebaseio.com",
     "project_id": "bancodetecidos-511eb",
     "storage_bucket": "bancodetecidos-511eb.firebasestorage.app"
   },
@@ -14,11 +15,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "207051802838-a8i39chthqt75qe7bhn73rs5i604n4vr.apps.googleusercontent.com",
+          "client_id": "207051802838-evj4hsi040svujau8cesm1ov27bo31p5.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.narayan.meuapp",
-            "certificate_hash": "52e714691904d0ae136cca81b75934d6f0b0f231"
+            "certificate_hash": "aa3701a198ecbdbd576bb1b36bd119bfd61fd08d"
           }
         },
         {

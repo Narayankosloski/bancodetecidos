@@ -1,4 +1,4 @@
-package com.narayan.meuapp;
+package com.narayan.bancodetecidos;
 
 import com.getcapacitor.BridgeActivity;
 

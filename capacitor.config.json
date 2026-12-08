@@ -1,1 +1,11 @@
-{"appId":"com.narayan.meuapp","appName":"bancodetecidos","webDir":"www","plugins":{"FirebaseAuthentication":{"skipNativeAuth":true,"providers":["google.com"]}}}
+{
+  "appId": "com.narayan.bancodetecidos",
+  "appName": "Banco de Tecidos",
+  "webDir": "www",
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
+}

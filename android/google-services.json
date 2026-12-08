@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "207051802838",
+    "firebase_url": "https://bancodetecidos-511eb-default-rtdb.firebaseio.com",
+    "project_id": "bancodetecidos-511eb",
+    "storage_bucket": "bancodetecidos-511eb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:207051802838:android:09d25b35c12d5bef492177",
+        "android_client_info": {
+          "package_name": "com.narayan.meuapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "207051802838-evj4hsi040svujau8cesm1ov27bo31p5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.narayan.meuapp",
+            "certificate_hash": "aa3701a198ecbdbd576bb1b36bd119bfd61fd08d"
+          }
+        },
+        {
+          "client_id": "207051802838-0e8mm06mdjn91nd8qr6d61oa813qjm6o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCzl3WKnffhPhT3GWdS8lYMlg6XUdnHG_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "207051802838-0e8mm06mdjn91nd8qr6d61oa813qjm6o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
