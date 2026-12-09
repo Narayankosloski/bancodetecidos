@@ -2031,7 +2031,7 @@
         }).join('');
 
     return '' +
-      catalogHeading('Painel do ateliê', 'ct-dash-new', 'Cadastrar tecido') +
+      catalogHeading('Visão do ateliê', 'ct-dash-new', 'Cadastrar tecido') +
       statCards +
       '<div class="ct-dashboard-insights">' +
       '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>' +
