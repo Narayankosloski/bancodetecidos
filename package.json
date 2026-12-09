@@ -4,6 +4,7 @@
   "description": "",
   "main": "script.js",
   "scripts": {
+    "build:firebase": "esbuild firebase-browser.js --bundle --minify --target=es2020 --legal-comments=inline --outfile=firebase-browser.bundle.js",
     "prepare-web": "node -e \"const fs=require('fs'); const path=require('path'); const files=fs.readdirSync('.').filter(f=>!['node_modules','android','www','.git','.github'].includes(f)); fs.rmSync('www',{recursive:true,force:true}); fs.mkdirSync('www'); for(const f of files){fs.cpSync(f,path.join('www',f),{recursive:true});}\"",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
