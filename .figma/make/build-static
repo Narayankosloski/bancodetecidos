@@ -2,4 +2,4 @@
 set -eu
 rm -rf .figma/make/static-output
 mkdir -p .figma/make/static-output
-cp index.html style.css script.js debug-erros.js auth-bridge.bundle.js firebase-browser.bundle.js ico.png .figma/make/static-output/
+cp index.html style.css script.js debug-erros.js auth-bridge.bundle.js ico.png .figma/make/static-output/
