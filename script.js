@@ -56,6 +56,7 @@
 
   // Temas prontos. Verde / amarelo / vermelho do estoque NÃO entram aqui: são fixos no CSS.
   var TEMAS = {
+    trama: { nome: 'Trama', thread: '#42622B', bg: '#EDEFE6', surface: '#FAFAF4', ink: '#20291B', side: '#223021' },
     atelier: { nome: 'Ateliê Noir', thread: '#FF827D', bg: '#131720', surface: '#202633', ink: '#F4F5F9', side: '#171B25' },
     claro:  { nome: 'Claro',  thread: '#3347C4', bg: '#F1F2F7', surface: '#FFFFFF', ink: '#151A36', side: '#151A36' },
     escuro: { nome: 'Escuro', thread: '#8796FF', bg: '#0F1220', surface: '#181C30', ink: '#E8EAF5', side: '#0A0C18' },
@@ -63,8 +64,8 @@
   };
   var TEMA_CORES = ['thread', 'bg', 'surface', 'ink', 'side'];
   var TEMA_PADRAO = {
-    v: 2, preset: 'atelier',
-    thread: TEMAS.atelier.thread, bg: TEMAS.atelier.bg, surface: TEMAS.atelier.surface, ink: TEMAS.atelier.ink, side: TEMAS.atelier.side,
+    v: 2, preset: 'trama',
+    thread: TEMAS.trama.thread, bg: TEMAS.trama.bg, surface: TEMAS.trama.surface, ink: TEMAS.trama.ink, side: TEMAS.trama.side,
     tamanho: 'normal', fonte: 'moderna'
   };
   var TAMANHOS = { pequena: 0.92, normal: 1, grande: 1.14 };
@@ -393,13 +394,13 @@
     root.innerHTML =
       '<div class="ct-login-stage">' +
       '<aside class="ct-login-editorial">' +
-        '<span class="ct-editorial-tag">CATÁLOGO DE TECIDOS</span>' +
-        '<svg class="ct-editorial-art" viewBox="0 0 400 280" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M-25 220C90 220 65 35 182 35s87 152 196 152h50"/><path d="M-25 235C106 235 79 50 182 50s77 152 196 152h50"/><path d="M-25 250C122 250 93 65 182 65s67 152 196 152h50"/><path d="M-25 265C138 265 107 80 182 80s57 152 196 152h50"/><circle cx="306" cy="75" r="37"/><circle cx="306" cy="75" r="47" stroke-dasharray="3 6"/></g></svg>' +
-        '<div><p class="ct-editorial-title">Seu ateliê,<br>em ordem.</p><p class="ct-editorial-copy">Organize tecidos, moldes e peças em um só lugar.</p></div>' +
+        '<span class="ct-editorial-tag"><span class="ct-brand-dot"></span> ATELIÊ / TRAMA</span>' +
+        '<svg class="ct-editorial-art" viewBox="0 0 420 260" aria-hidden="true"><defs><pattern id="ct-weave" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 1h12M1 0v12" stroke="#223021" stroke-opacity=".21" fill="none"/></pattern></defs><g transform="translate(225 126) rotate(-17)"><rect x="-92" y="-91" width="230" height="169" rx="28" fill="#DFF198"/><rect x="-139" y="-50" width="236" height="169" rx="28" fill="#ABC6A3"/><rect x="-139" y="-50" width="236" height="169" rx="28" fill="url(#ct-weave)"/><path d="M-119 87H76" stroke="#223021" stroke-width="2" stroke-dasharray="4 6"/></g></svg>' +
+        '<div><p class="ct-editorial-title">Da trama<br>ao corte.</p><p class="ct-editorial-copy">Tecidos, moldes e peças. Tudo no lugar certo para a próxima criação.</p></div>' +
       '</aside>' +
       '<div class="ct-login-box">' +
-        '<div class="ct-login-kicker">CATÁLOGO DE TECIDOS</div>' +
-        '<h1 class="ct-login-title" style="font-size: 30px">bem-vindo ao seu Ateliê</h1>' +
+        '<div class="ct-login-kicker">ACESSO AO CATÁLOGO</div>' +
+        '<h1 class="ct-login-title">' + (criar ? 'Crie sua conta' : 'Bem-vindo ao seu ateliê') + '</h1>' +
         '<p class="ct-login-sub">' + (criar
           ? 'Crie sua conta para guardar o seu estoque na nuvem, em qualquer aparelho.'
           : 'Entre para acessar seu catálogo. Cada conta tem o seu próprio estoque, salvo automaticamente.') + '</p>' +
@@ -1967,8 +1968,8 @@
 
   // ---------- Dashboard ----------
 
-  function statCard(label, value, accent, stockValue) {
-    return '<div class="ct-stat-card"' + (stockValue ? ' style="border-color: rgb(0, 0, 0)"' : '') + '>' +
+  function statCard(label, value, accent) {
+    return '<div class="ct-stat-card">' +
       '<div class="ct-stat-label">' + esc(label) + '</div>' +
       '<div class="ct-stat-value' + (accent ? ' ct-accent' : '') + '">' + esc(value) + '</div>' +
       '</div>';
@@ -1992,10 +1993,10 @@
       totalConsumidoValor += toNumber(r.totalConsumidoValor) || 0;
     });
 
-    var statCards = '<div class="ct-stat-grid" style="border-width: 0; border-style: none; border-color: rgba(0, 0, 0, 0); box-shadow: 0 4px 4px 0 rgba(0, 0, 0, 0.25); --figma-make-local-effect-type: DROP_SHADOW">' +
+    var statCards = '<div class="ct-stat-grid">' +
+      statCard('Valor em estoque', fmtMoney(totalValorEstoque), true) +
+      statCard('Metragem em estoque', fmtMetros(totalMetros)) +
       statCard('Tecidos cadastrados', state.items.length) +
-      statCard('Em estoque', fmtMetros(totalMetros)) +
-      statCard('Valor em estoque', fmtMoney(totalValorEstoque), true, true) +
       statCard('Roupas cadastradas', state.roupas.length) +
       statCard('Consumido no total', fmtMetros(totalConsumidoMetros)) +
       statCard('Gasto total em consumo', fmtMoney(totalConsumidoValor), true) +
@@ -2031,10 +2032,12 @@
         }).join('');
 
     return '' +
-      '<div class="ct-page-header"><h2 style="font-size: 30px">Dashboard</h2><p>Visão geral do seu estoque de tecidos e roupas.</p></div>' +
+      '<div class="ct-page-header ct-dashboard-header"><div><span class="ct-section-kicker">ESPAÇO DE TRABALHO</span><h2>Visão do ateliê</h2><p>Acompanhe seu estoque e o consumo de tecidos nas suas peças.</p></div><button type="button" class="ct-btn" id="ct-dash-new">+ Cadastrar tecido</button></div>' +
       statCards +
+      '<div class="ct-dashboard-insights">' +
+      '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>' +
       '<div class="ct-dash-section"><h3>Alertas de estoque</h3>' + alertasHtml + '</div>' +
-      '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>';
+      '</div>';
   }
 
   // ---------- Configurações (tema) ----------
@@ -2234,6 +2237,11 @@
   }
 
   function attachEvents() {
+    var dashboardNew = document.getElementById('ct-dash-new');
+    if (dashboardNew) dashboardNew.addEventListener('click', function () {
+      state.activeTab = 'tecidos';
+      openNewForm();
+    });
     var root = document.getElementById('ct-root');
 
     var searchInput = document.getElementById('ct-search-input');
