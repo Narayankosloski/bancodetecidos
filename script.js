@@ -893,7 +893,6 @@
     // Cores de estoque são fixas no CSS: remove qualquer valor antigo que tenha ficado
     ['--mustard', '--sage', '--indigo'].forEach(function (v) { s.removeProperty(v); });
 
-    document.body.style.background = t.bg; // sem faixa de outra cor ao rolar além do conteúdo (celular)
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', t.bg);
   }
@@ -2031,7 +2030,6 @@
         }).join('');
 
     return '' +
-      catalogHeading('Visão do ateliê', 'ct-dash-new', 'Cadastrar tecido') +
       statCards +
       '<div class="ct-dashboard-insights">' +
       '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>' +
@@ -2236,11 +2234,6 @@
   }
 
   function attachEvents() {
-    var dashboardNew = document.getElementById('ct-dash-new');
-    if (dashboardNew) dashboardNew.addEventListener('click', function () {
-      state.activeTab = 'tecidos';
-      openNewForm();
-    });
     var root = document.getElementById('ct-root');
 
     var searchInput = document.getElementById('ct-search-input');
