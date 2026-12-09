@@ -50,6 +50,7 @@
 
   // Temas prontos. Verde / amarelo / vermelho do estoque NÃO entram aqui: são fixos no CSS.
   var TEMAS = {
+    iris: { nome: 'Íris', thread: '#6136B7', bg: '#F4F0FA', surface: '#FFFCFF', ink: '#261B39', side: '#2B1948' },
     trama: { nome: 'Trama', thread: '#42622B', bg: '#EDEFE6', surface: '#FAFAF4', ink: '#20291B', side: '#223021' },
     atelier: { nome: 'Ateliê Noir', thread: '#FF827D', bg: '#131720', surface: '#202633', ink: '#F4F5F9', side: '#171B25' },
     claro:  { nome: 'Claro',  thread: '#3347C4', bg: '#F1F2F7', surface: '#FFFFFF', ink: '#151A36', side: '#151A36' },
@@ -58,8 +59,8 @@
   };
   var TEMA_CORES = ['thread', 'bg', 'surface', 'ink', 'side'];
   var TEMA_PADRAO = {
-    v: 2, preset: 'trama',
-    thread: TEMAS.trama.thread, bg: TEMAS.trama.bg, surface: TEMAS.trama.surface, ink: TEMAS.trama.ink, side: TEMAS.trama.side,
+    v: 2, preset: 'iris',
+    thread: TEMAS.iris.thread, bg: TEMAS.iris.bg, surface: TEMAS.iris.surface, ink: TEMAS.iris.ink, side: TEMAS.iris.side,
     tamanho: 'normal', fonte: 'moderna'
   };
   var TAMANHOS = { pequena: 0.92, normal: 1, grande: 1.14 };
@@ -1623,17 +1624,22 @@
     return html;
   }
 
+  function catalogHeading(title, actionId, actionLabel) {
+    return '<div class="ct-page-header ct-catalog-heading"><h2>' + title + '</h2>' +
+      '<button type="button" class="ct-btn ct-catalog-add" id="' + actionId + '">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' + actionLabel + '</button></div>';
+  }
+
   function renderTecidosTab() {
     var items = filteredItems();
-    var html = '<div class="ct-page-header"><h2>Tecidos</h2><p>Seu estoque de tecidos, linhas e aviamentos.</p></div>';
+    var html = catalogHeading('Tecidos', 'ct-open-new', 'Novo tecido');
     html += '<div class="ct-toolbar">' +
-      '<input class="ct-search" id="ct-search-input" type="search" placeholder="Buscar por nome, marca ou categoria" value="' + esc(state.search) + '" />' +
+      '<input class="ct-search" id="ct-search-input" type="search" aria-label="Buscar tecidos" placeholder="Buscar por nome, marca ou categoria" value="' + esc(state.search) + '" />' +
       '<select class="ct-sort" id="ct-sort-select" aria-label="Ordenar">' +
         [['recentes', 'Mais recentes'], ['nome', 'Nome (A–Z)'], ['estoque', 'Menor estoque'], ['valor', 'Maior valor em estoque']].map(function (o) {
           return '<option value="' + o[0] + '"' + (state.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
         }).join('') +
       '</select>' +
-      '<button class="ct-btn" id="ct-open-new">+ Novo item</button>' +
       '</div>';
     html += renderChips();
 
@@ -1757,8 +1763,7 @@
   }
 
   function renderRoupasTab() {
-    var html = '<div class="ct-page-header"><h2>Roupas</h2><p>Peças cadastradas e consumo de tecido em cada uma.</p></div>';
-    html += '<div class="ct-toolbar"><button class="ct-btn" id="ct-open-new-roupa">+ Nova roupa</button></div>';
+    var html = catalogHeading('Roupas', 'ct-open-new-roupa', 'Nova roupa');
 
     if (state.roupas.length > 0) {
       var totalM = 0, totalV = 0;
@@ -1926,11 +1931,11 @@
 
   // Abas do menu lateral. "key" precisa bater com state.activeTab / render().
   var NAV_ITEMS = [
-    { key: 'dashboard', label: 'Dashboard', short: 'Início', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
-    { key: 'tecidos', label: 'Tecidos', icon: 'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4' },
-    { key: 'roupas', label: 'Roupas', icon: 'M8 4l-5 3 2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0z' },
-    { key: 'moldes', label: 'Moldes', icon: 'M5 3h10l4 4v14H5z M8 17l8-8 M9 13l2 2 M12 10l2 2' },
-    { key: 'config', label: 'Configurações', icon: 'M4 7h16 M4 17h16 M8 4v6 M16 14v6' }
+    { key: 'dashboard', label: 'Dashboard', short: 'Início', icon: 'M5 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM15 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2ZM15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z' },
+    { key: 'tecidos', label: 'Tecidos', icon: 'M18 3a3 3 0 1 1 0 6H9a3 3 0 1 0 0 6h8a3 3 0 0 1 0 6H5a2 2 0 0 1-2-2V9a6 6 0 0 1 6-6zM9 9v6m9-12v6' },
+    { key: 'roupas', label: 'Roupas', icon: 'M9 6a3 3 0 1 1 5 2c-1.3.9-2 1.4-2 3v1l8.5 5A1.6 1.6 0 0 1 20 20H4a1.6 1.6 0 0 1-.5-3L12 12' },
+    { key: 'moldes', label: 'Moldes', icon: 'M12 3 21 8 17 21 5 18 3 9zM12 7l5 3-2 7-7-2-1-4z' },
+    { key: 'config', label: 'Configurações', icon: 'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4M19 12a7 7 0 1 0-14 0 7 7 0 0 0 14 0Zm-4 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z' }
   ];
 
   function renderSidebarNav(mobile) {
@@ -2026,7 +2031,7 @@
         }).join('');
 
     return '' +
-      '<div class="ct-page-header ct-dashboard-header"><div><span class="ct-section-kicker">ESPAÇO DE TRABALHO</span><h2>Visão do ateliê</h2><p>Acompanhe seu estoque e o consumo de tecidos nas suas peças.</p></div><button type="button" class="ct-btn" id="ct-dash-new">+ Cadastrar tecido</button></div>' +
+      catalogHeading('Visão do ateliê', 'ct-dash-new', 'Cadastrar tecido') +
       statCards +
       '<div class="ct-dashboard-insights">' +
       '<div class="ct-dash-section"><h3>Estoque por categoria</h3>' + categoriaRows + '</div>' +
