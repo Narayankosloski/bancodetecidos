@@ -1,7 +1,7 @@
 (function () {
-  // Se o Firebase nao carregou (sem internet, CDN bloqueado...), avisa em vez de ficar
-  // eternamente em "Carregando..." (era uma das causas do app "travado").
-  if (typeof firebase === 'undefined') {
+  // Se o Firebase não carregou, avisa em vez de ficar em "Carregando...".
+  var runtime = window.catalogoFirebase;
+  if (!runtime) {
     var rootErr = document.getElementById('ct-root');
     if (rootErr) {
       rootErr.innerHTML = '<div class="ct-empty"><b>Não foi possível carregar o app</b>' +
@@ -21,6 +21,7 @@
     measurementId: "G-DX0HYP81XG"
   };
 
+  var firebase = runtime.firebase;
   firebase.initializeApp(firebaseConfig);
   var auth = firebase.auth();
   var db = firebase.firestore();
@@ -34,15 +35,8 @@
     }).catch(function () {});
   } catch (e) { console.warn('Persistência de login indisponível', e); }
 
-  // Firestore em WebView/redes com proxy: o canal padrão (WebChannel) pode ficar mudo e os
-  // listeners nunca respondem ("Carregando..." infinito). Detecta e usa long polling.
-  try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn('Firestore settings', e); }
-  // Cache offline: depois do primeiro acesso o catálogo abre na hora, mesmo com internet ruim.
-  try {
-    db.enablePersistence({ synchronizeTabs: true }).catch(function (e) {
-      console.warn('Cache offline indisponível', e && e.code);
-    });
-  } catch (e) {}
+  // Antes do primeiro acesso: cache offline compartilhado entre abas e long polling automático.
+  runtime.configureFirestore(db);
 
   var CATEGORY_COLORS = [
     { color: '#3A4A6B', bg: '#F4E0DD' },
