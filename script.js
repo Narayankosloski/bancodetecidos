@@ -1,7 +1,7 @@
 (function () {
-  // Se o Firebase nao carregou (sem internet, CDN bloqueado...), avisa em vez de ficar
-  // eternamente em "Carregando..." (era uma das causas do app "travado").
-  if (typeof firebase === 'undefined') {
+  // Se o Firebase não carregou, avisa em vez de ficar em "Carregando...".
+  var runtime = window.catalogoFirebase;
+  if (!runtime) {
     var rootErr = document.getElementById('ct-root');
     if (rootErr) {
       rootErr.innerHTML = '<div class="ct-empty"><b>Não foi possível carregar o app</b>' +
@@ -21,6 +21,7 @@
     measurementId: "G-DX0HYP81XG"
   };
 
+  var firebase = runtime.firebase;
   firebase.initializeApp(firebaseConfig);
   var auth = firebase.auth();
   var db = firebase.firestore();
@@ -34,15 +35,8 @@
     }).catch(function () {});
   } catch (e) { console.warn('Persistência de login indisponível', e); }
 
-  // Firestore em WebView/redes com proxy: o canal padrão (WebChannel) pode ficar mudo e os
-  // listeners nunca respondem ("Carregando..." infinito). Detecta e usa long polling.
-  try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn('Firestore settings', e); }
-  // Cache offline: depois do primeiro acesso o catálogo abre na hora, mesmo com internet ruim.
-  try {
-    db.enablePersistence({ synchronizeTabs: true }).catch(function (e) {
-      console.warn('Cache offline indisponível', e && e.code);
-    });
-  } catch (e) {}
+  // Antes do primeiro acesso: cache offline compartilhado entre abas e long polling automático.
+  runtime.configureFirestore(db);
 
   var CATEGORY_COLORS = [
     { color: '#3A4A6B', bg: '#F4E0DD' },
@@ -346,12 +340,6 @@
     var root = document.getElementById('ct-root');
     var criar = loginModo === 'criar';
     root.innerHTML =
-      '<div class="ct-login-stage">' +
-      '<aside class="ct-login-editorial">' +
-        '<span class="ct-editorial-tag">CATÁLOGO DE TECIDOS</span>' +
-        '<svg class="ct-editorial-art" viewBox="0 0 400 280" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M-25 220C90 220 65 35 182 35s87 152 196 152h50"/><path d="M-25 235C106 235 79 50 182 50s77 152 196 152h50"/><path d="M-25 250C122 250 93 65 182 65s67 152 196 152h50"/><path d="M-25 265C138 265 107 80 182 80s57 152 196 152h50"/><circle cx="306" cy="75" r="37"/><circle cx="306" cy="75" r="47" stroke-dasharray="3 6"/></g></svg>' +
-        '<div><p class="ct-editorial-title">Seu ateliê,<br>em ordem.</p><p class="ct-editorial-copy">Organize tecidos, moldes e peças em um só lugar.</p></div>' +
-      '</aside>' +
       '<div class="ct-login-box">' +
         '<div class="ct-login-kicker">CATÁLOGO DE TECIDOS</div>' +
         '<h1 class="ct-login-title" style="font-size: 30px">bem-vindo ao seu Ateliê</h1>' +
@@ -375,7 +363,7 @@
           '<button type="button" class="ct-link-btn" id="ct-toggle-modo">' + (criar ? 'Já tenho conta' : 'Criar uma conta') + '</button>' +
         '</div>' +
         '<details class="ct-login-diag"><summary>Informações técnicas</summary><p>' + esc(diagnosticoApp()) + '</p></details>' +
-      '</div></div>';
+      '</div>';
 
     var g = document.getElementById('ct-google-login');
     if (g) g.addEventListener('click', fazerLoginGoogle);

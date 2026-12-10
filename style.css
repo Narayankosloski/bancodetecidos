@@ -388,50 +388,10 @@ body.ct-modal-open { overflow: hidden; }
 .ct-shell-noauth .ct-content {
   background: radial-gradient(ellipse at 50% 15%, var(--thread-soft), transparent 58%);
 }
-.ct-shell-noauth #ct-root { width: min(100%, 1000px); }
-.ct-login-stage { display: grid; gap: 16px; }
-.ct-login-editorial {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: space-between; gap: 28px;
-  padding: clamp(24px, 5vw, 58px); border-radius: 36px;
-  background: #282033; color: #fff4ee;
-}
-.ct-editorial-art { position: absolute; inset: 0; width: 100%; height: 100%; color: #ff827d; opacity: .36; z-index: -1; }
-.ct-editorial-tag {
-  align-self: flex-start; border-radius: 999px; padding: 8px 14px;
-  background: #42293a; color: #ffc4b8; font-size: 14px; font-weight: 700; letter-spacing: .08em;
-}
-.ct-editorial-title { margin: 0; font-size: clamp(36px, 6vw, 78px); line-height: .99; letter-spacing: -.06em; font-weight: 700; }
-.ct-editorial-copy { max-width: 29ch; margin: 16px 0 0; color: #ffe0d8; font-size: 16px; }
-.ct-shell-noauth .ct-login-box {
-  max-width: none; padding: clamp(22px, 4vw, 48px); border-radius: 36px; text-align: left;
-}
-.ct-login-box .ct-google-btn { border-radius: 999px; }
-.ct-login-box .ct-field input { border-radius: 16px; }
-.ct-login-box .ct-login-divider { font-size: 14px; }
-@media (min-width: 861px) {
-  .ct-login-stage { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; }
-}
-@media (max-width: 860px) {
-  .ct-login-editorial, .ct-shell-noauth .ct-login-box { border-radius: 28px; }
-  .ct-editorial-title br { display: none; }
-  .ct-shell:not(.ct-shell-noauth) .ct-mobile-nav {
-    inset: auto max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
-    padding: 4px 6px; border: 1px solid var(--line); border-radius: 28px;
-    box-shadow: var(--shadow-md);
-  }
-  #catalogo-app .ct-mobile-nav .ct-nav-item { border-radius: 20px; }
-}
+.ct-shell-noauth .ct-login-box { border-radius: 24px; }
 .ct-login-box .ct-btn, .ct-login-box .ct-google-btn { min-height: 48px; }
 .ct-login-box .ct-btn { border-radius: 999px; }
-.ct-page-header {
-  padding: clamp(20px, 4vw, 36px); border: 1px solid var(--line); border-radius: 28px;
-  background: linear-gradient(125deg, var(--thread-soft), var(--surface) 75%);
-}
-.ct-content .ct-stat-grid { gap: 10px; background: transparent; border-radius: 24px; }
-.ct-content .ct-stat-card { min-width: 0; border-radius: 22px; overflow-wrap: anywhere; }
-.ct-content .ct-stat-label { font-size: 14px; }
-.ct-sidebar .ct-nav-item { border-radius: 18px; }
+.ct-page-header { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .ct-login-box.ct-busy { opacity: .85; }
 .ct-login-logo { width: 54px; height: 54px; margin: 0 auto 14px; border-radius: 16px; background: var(--thread-soft); display: flex; align-items: center; justify-content: center; }
 .ct-login-logo .ct-brand-dot { width: 18px; height: 18px; box-shadow: none; }
