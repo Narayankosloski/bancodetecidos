@@ -22,7 +22,7 @@
   };
 
   var firebase = runtime.firebase;
-  firebase.initializeApp(firebaseConfig);
+  if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(firebaseConfig);
   var auth = firebase.auth();
   var db = firebase.firestore();
   auth.languageCode = 'pt-BR'; // e-mails de redefinição de senha em português
@@ -36,7 +36,12 @@
   } catch (e) { console.warn('Persistência de login indisponível', e); }
 
   // Antes do primeiro acesso: cache offline compartilhado entre abas e long polling automático.
-  runtime.configureFirestore(db);
+  // Se o bundle do Firebase em cache for de uma versão antiga e não tiver essa função, o app
+  // segue funcionando em vez de morrer aqui e ficar em "Carregando..." para sempre.
+  try {
+    if (typeof runtime.configureFirestore === 'function') runtime.configureFirestore(db);
+    else console.warn('configureFirestore ausente: bundle do Firebase desatualizado (cache?)');
+  } catch (e) { console.warn('Não foi possível configurar o Firestore', e); }
 
   var CATEGORY_COLORS = [
     { color: '#3A4A6B', bg: '#F4E0DD' },
@@ -498,7 +503,7 @@
   // por isso o app usa o plugin nativo. No site aberto pelo navegador, continua o
   // popup normal.
 
-  var VERSAO_SCRIPT = '20261202-login-debug-1';
+  var VERSAO_SCRIPT = '20261210-estavel';
 
   // Texto curto mostrado na tela de login: confirma qual script o app carregou e
   // o que o Capacitor expõe (ajuda a achar o problema quando o login nativo falha).
@@ -2086,11 +2091,13 @@
       mobileNav.innerHTML = renderSidebarNav(true);
       attachSidebarEvents(mobileNav);
       var add = mobileNav.querySelector('.ct-mobile-add');
-      add.disabled = !state.loaded || !state.roupasLoaded || Boolean(state.dataError);
-      add.addEventListener('click', function () {
-        state.activeTab = 'tecidos';
-        openNewForm();
-      });
+      if (add) {
+        add.disabled = !state.loaded || !state.roupasLoaded || Boolean(state.dataError);
+        add.addEventListener('click', function () {
+          state.activeTab = 'tecidos';
+          openNewForm();
+        });
+      }
     }
 
     var root = document.getElementById('ct-root');

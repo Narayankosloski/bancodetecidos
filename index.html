@@ -8,10 +8,46 @@
 <link rel="icon" type="image/png" href="ico.png">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=20261202" />
-<script src="debug-erros.js"></script>
-<script src="auth-bridge.bundle.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css?v=20261210" />
+<script>
+// Rede de segurança: se algum arquivo falhar (cache velho, 404, erro de script), a tela não fica
+// em "Carregando..." para sempre: mostra o motivo e um botão que limpa o cache e recarrega.
+(function () {
+  var avisado = false;
+  function aindaCarregando() {
+    var r = document.getElementById('ct-root');
+    return r && r.innerHTML.indexOf('>Carregando...<') !== -1 ? r : null;
+  }
+  function limparERecarregar() {
+    var tarefas = [];
+    try { if (window.caches) tarefas.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+    try { if (navigator.serviceWorker) tarefas.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+    Promise.all(tarefas).catch(function () {}).then(function () {
+      location.replace(location.pathname + '?r=' + Date.now());
+    });
+  }
+  function falhou(detalhe) {
+    if (avisado) return;
+    var r = aindaCarregando();
+    if (!r) return;
+    avisado = true;
+    r.innerHTML = '<div class="ct-empty"><b>O app não conseguiu iniciar</b>' +
+      'Pode ser uma versão antiga guardada no navegador. Toque no botão para atualizar.' +
+      (detalhe ? '<br/><small>' + String(detalhe).replace(/[<>&]/g, '') + '</small>' : '') +
+      '<div class="ct-form-actions ct-center-actions"><button class="ct-btn" id="ct-limpar">Atualizar app</button></div></div>';
+    var bt = document.getElementById('ct-limpar');
+    if (bt) bt.addEventListener('click', limparERecarregar);
+  }
+  window.addEventListener('error', function (e) {
+    if (e.target && e.target !== window && e.target.tagName === 'SCRIPT') { console.error('Falha ao carregar', e.target.src); return; }
+    falhou(e.message);
+  }, true);
+  window.addEventListener('load', function () { setTimeout(function () { falhou('tempo esgotado'); }, 15000); });
+})();
+</script>
+<script src="debug-erros.js?v=20261210"></script>
+<script src="auth-bridge.bundle.js?v=20261210"></script>
 </head>
 <body>
 <div id="catalogo-app">
@@ -32,8 +68,8 @@
   </div>
 </div>
 
-<script src="firebase-browser.bundle.js"></script>
-<script src="script.js?v=20261209"></script>
+<script src="firebase-browser.bundle.js?v=20261210"></script>
+<script src="script.js?v=20261210"></script>
 <script>
 // Menu mobile: abre/fecha a aba lateral como gaveta (no desktop não faz nada)
 (function () {
