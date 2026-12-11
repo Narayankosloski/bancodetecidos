@@ -713,6 +713,13 @@ body.ct-modal-open { overflow: hidden; }
   padding: 0 0 16px; margin-bottom: 16px;
 }
 .ct-content .ct-catalog-heading h2 { margin: 0; font: 700 clamp(28px, 3.3vw, 44px)/1.12 var(--font); }
+.ct-content .ct-catalog-heading:has(> #ct-dash-new) {
+  height: 46px; align-items: flex-start; align-content: flex-start; padding-bottom: 0;
+}
+.ct-content .ct-catalog-heading:has(> #ct-dash-new) h2 { font-size: clamp(28px, 3.3vw, 40px); }
+@media (max-width: 520px) {
+  .ct-content .ct-catalog-heading:has(> #ct-dash-new) { height: auto; min-height: 46px; }
+}
 .ct-catalog-heading .ct-catalog-add { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; border-radius: 14px; }
 .ct-catalog-add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .ct-nav-item .ct-nav-icon {
