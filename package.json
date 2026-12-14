@@ -4,7 +4,7 @@
   "description": "",
   "main": "script.js",
   "scripts": {
-    "prepare-web": "node -e \"const fs=require('fs'); const path=require('path'); const files=fs.readdirSync('.').filter(f=>!['node_modules','android','www','.git','.github'].includes(f)); fs.rmSync('www',{recursive:true,force:true}); fs.mkdirSync('www'); for(const f of files){fs.cpSync(f,path.join('www',f),{recursive:true});}\"",
+    "prepare-web": "node -e \"const fs=require('fs'); const path=require('path'); const skip=new Set(['node_modules','android','www','.git','.github','.figma','assets','package.json','package.json.bak','package-lock.json','capacitor.config.json','capacitor.config.json.bak','fix-android.ps1','auth-bridge.js','README.md','.gitignore']); const files=fs.readdirSync('.').filter(f=>!skip.has(f)&&!f.endsWith('.bak')); fs.rmSync('www',{recursive:true,force:true}); fs.mkdirSync('www'); for(const f of files){fs.cpSync(f,path.join('www',f),{recursive:true});}\"",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {

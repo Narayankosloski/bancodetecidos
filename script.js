@@ -22,7 +22,7 @@
   };
 
   var firebase = runtime.firebase;
-  firebase.initializeApp(firebaseConfig);
+  if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(firebaseConfig);
   var auth = firebase.auth();
   var db = firebase.firestore();
   auth.languageCode = 'pt-BR'; // e-mails de redefinição de senha em português
@@ -30,13 +30,18 @@
   // Mantém o login salvo no aparelho. Se o armazenamento (IndexedDB) falhar na WebView,
   // cai para sessão e nunca deixa a promessa pendurada.
   try {
-    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function () {
-      return auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
-    }).catch(function () {});
+    var persistence = firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence;
+    if (persistence && typeof auth.setPersistence === 'function') {
+      auth.setPersistence(persistence.LOCAL).catch(function () {
+        return auth.setPersistence(persistence.SESSION);
+      }).catch(function () {});
+    }
   } catch (e) { console.warn('Persistência de login indisponível', e); }
 
   // Antes do primeiro acesso: cache offline compartilhado entre abas e long polling automático.
-  runtime.configureFirestore(db);
+  try {
+    if (typeof runtime.configureFirestore === 'function') runtime.configureFirestore(db);
+  } catch (e) { console.warn('Não foi possível configurar o Firestore', e); }
 
   var CATEGORY_COLORS = [
     { color: '#3A4A6B', bg: '#F4E0DD' },
@@ -233,7 +238,7 @@
   // tela 4 vezes seguidas (cada vez recriando todas as fotos), junta tudo em uma só.
   function renderSoon() {
     if (renderTimer) return;
-    renderTimer = setTimeout(render, 40);
+    renderTimer = setTimeout(render, 80);
   }
 
   // Garante que nenhuma operação de rede deixa a tela "presa" para sempre.
@@ -500,6 +505,9 @@
     };
     if (mapa[code]) return mapa[code];
     if (/cancel/i.test(msg) || /12501/.test(msg)) return 'Login cancelado.';
+    if (/NoCredentialException|no credentials available|cannot find a matching credential/i.test(msg)) {
+      return 'Nenhuma conta Google disponível neste aparelho. Adicione uma conta Google nas configurações do celular ou entre com e-mail e senha.';
+    }
     if (/DEVELOPER_ERROR|ApiException: 10|developer console is not set up/i.test(msg)) {
       return 'O login do Google não está configurado para este app. No Firebase, cadastre o SHA-1 e o SHA-256 do app e use o google-services.json atualizado.';
     }
@@ -697,7 +705,7 @@
       state.conexaoLenta = false;
       loginBusy = false;
       loginMsg = null;
-      // Rede de segurança: se o servidor não responder em 12s, libera a tela (em vez de
+      // Rede de segurança: se o servidor não responder em 8s, libera a tela (em vez de
       // "Carregando..." para sempre) e avisa. Quando os dados chegarem, a tela atualiza sozinha.
       carregamentoTimer = setTimeout(function () {
         if (!currentUser) return;
@@ -707,7 +715,7 @@
           state.conexaoLenta = true;
           render();
         }
-      }, 12000);
+      }, 8000);
       userRef = db.collection('usuarios').doc(user.uid);
       itemsRef = userRef.collection('itens');
       roupasRef = userRef.collection('roupas');
@@ -2145,11 +2153,13 @@
       mobileNav.innerHTML = renderSidebarNav(true);
       attachSidebarEvents(mobileNav);
       var add = mobileNav.querySelector('.ct-mobile-add');
-      add.disabled = !state.loaded || !state.roupasLoaded || Boolean(state.dataError);
-      add.addEventListener('click', function () {
-        state.activeTab = 'tecidos';
-        openNewForm();
-      });
+      if (add) {
+        add.disabled = !state.loaded || !state.roupasLoaded || Boolean(state.dataError);
+        add.addEventListener('click', function () {
+          state.activeTab = 'tecidos';
+          openNewForm();
+        });
+      }
     }
 
     var root = document.getElementById('ct-root');

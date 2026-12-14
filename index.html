@@ -8,8 +8,41 @@
 <link rel="icon" type="image/png" href="ico.png">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css?v=20261202" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+<noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap" rel="stylesheet" /></noscript>
+<link rel="stylesheet" href="style.css?v=20261215" />
+<script>
+// Rede de segurança na inicialização: impede que o app fique preso em "Carregando..."
+(function () {
+  var avisado = false;
+  function aindaCarregando() {
+    var r = document.getElementById('ct-root');
+    return r && r.innerHTML.indexOf('>Carregando...<') !== -1 ? r : null;
+  }
+  function falhou(detalhe) {
+    if (avisado) return;
+    var r = aindaCarregando();
+    if (!r) return;
+    avisado = true;
+    r.innerHTML = '<div class="ct-empty"><b>O app demorou para iniciar</b>' +
+      'Verifique sua conexão e tente novamente.' +
+      (detalhe ? '<br/><small>' + String(detalhe).replace(/[<>&]/g, '') + '</small>' : '') +
+      '<div class="ct-form-actions ct-center-actions"><button class="ct-btn" id="ct-retry-boot">Tentar novamente</button></div></div>';
+    var bt = document.getElementById('ct-retry-boot');
+    if (bt) bt.addEventListener('click', function () { location.reload(); });
+  }
+  window.addEventListener('error', function (e) {
+    if (e.target && e.target !== window && e.target.tagName === 'SCRIPT') {
+      falhou('Falha ao carregar script: ' + (e.target.src || 'local'));
+      return;
+    }
+    if (e.message) falhou(e.message);
+  }, true);
+  window.addEventListener('load', function () {
+    setTimeout(function () { falhou('tempo esgotado'); }, 12000);
+  });
+})();
+</script>
 <script src="debug-erros.js"></script>
 <script src="auth-bridge.bundle.js"></script>
 </head>
@@ -18,7 +51,7 @@
   <div class="ct-shell">
     <header class="ct-topbar">
       <button type="button" class="ct-menu-btn" id="ct-menu-btn" aria-label="Abrir menu" aria-controls="ct-sidebar" aria-expanded="false"><span></span><span></span><span></span></button>
-      <div class="ct-topbar-title"><span class="ct-brand-dot"></span>Catálogo de tecidos</div>
+      <div class="ct-topbar-title"><span class="ct-brand-dot"></span>Catálogo</div>
     </header>
     <div class="ct-backdrop" id="ct-backdrop"></div>
     <aside class="ct-sidebar" id="ct-sidebar">
@@ -33,7 +66,7 @@
 </div>
 
 <script src="firebase-browser.bundle.js"></script>
-<script src="script.js?v=20261209"></script>
+<script src="script.js?v=20261215"></script>
 <script>
 // Menu mobile: abre/fecha a aba lateral como gaveta (no desktop não faz nada)
 (function () {

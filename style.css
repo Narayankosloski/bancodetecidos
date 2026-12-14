@@ -766,3 +766,35 @@ body.ct-modal-open { overflow: hidden; }
   .ct-editorial-title { margin-top: 14px; }
   .ct-editorial-copy { margin-top: 8px; }
 }
+
+/* ---- Ajustes: navegação, dashboard, cards, moldes ---- */
+.ct-clicavel { cursor: pointer; border-radius: 10px; }
+.ct-clicavel:hover { background: var(--thread-soft); }
+.ct-molde-vazio { border-color: var(--thread); background: var(--thread-soft); font-weight: 600; min-height: 44px; }
+.ct-tag, .ct-chip { text-transform: capitalize; }
+
+.ct-quick {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 36;
+  display: flex; flex-direction: column; gap: 8px; min-width: 190px;
+}
+.ct-quick button {
+  min-height: 48px; padding: 0 18px; border-radius: 16px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font: 600 15px var(--font); box-shadow: var(--shadow-md);
+}
+
+@media (max-width: 860px) {
+  /* a barra inferior já tem as 4 abas: na gaveta fica só Configurações */
+  .ct-sidebar .ct-nav-item:not([data-tab="config"]) { display: none; }
+  /* o "+" central já faz essa ação */
+  #ct-dash-new { display: none; }
+}
+@media (max-width: 1049px) {
+  .ct-stat-grid .ct-stat-card:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .ct-tecido-foto { aspect-ratio: 16 / 9; max-height: 140px; }
+  .ct-icon-btn { width: 44px; height: 44px; }
+  .ct-card-row { font-size: calc(14px * var(--fs)); }
+}

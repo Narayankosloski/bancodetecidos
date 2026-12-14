@@ -1,4 +1,0 @@
-#!/bin/sh
-set -eu
-sh .figma/make/build-static
-exec figma make deploy-preview --build-dir .figma/make/static-output

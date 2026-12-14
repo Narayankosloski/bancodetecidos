@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "207051802838-a8i39chthqt75qe7bhn73rs5i604n4vr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.narayan.meuapp",
+            "certificate_hash": "52e714691904d0ae136cca81b75934d6f0b0f231"
+          }
+        },
+        {
           "client_id": "207051802838-evj4hsi040svujau8cesm1ov27bo31p5.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
