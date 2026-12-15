@@ -396,7 +396,7 @@
       '<aside class="ct-login-editorial">' +
         '<span class="ct-editorial-tag"><span class="ct-brand-dot"></span> ATELIÊ / TRAMA</span>' +
         '<svg class="ct-editorial-art" viewBox="0 0 420 260" aria-hidden="true"><defs><pattern id="ct-weave" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 1h12M1 0v12" stroke="#223021" stroke-opacity=".21" fill="none"/></pattern></defs><g transform="translate(225 126) rotate(-17)"><rect x="-92" y="-91" width="230" height="169" rx="28" fill="#DFF198"/><rect x="-139" y="-50" width="236" height="169" rx="28" fill="#ABC6A3"/><rect x="-139" y="-50" width="236" height="169" rx="28" fill="url(#ct-weave)"/><path d="M-119 87H76" stroke="#223021" stroke-width="2" stroke-dasharray="4 6"/></g></svg>' +
-        '<div><p class="ct-editorial-title">Da trama<br>ao corte.</p><p class="ct-editorial-copy">Tecidos, moldes e peças. Tudo no lugar certo para a próxima criação.</p></div>' +
+        '<div><p class="ct-editorial-title">Da trama<br> ao corte.</p><p class="ct-editorial-copy">Tecidos, moldes e peças. Tudo no lugar certo para a próxima criação.</p></div>' +
       '</aside>' +
       '<div class="ct-login-box">' +
         '<div class="ct-login-kicker">ACESSO AO CATÁLOGO</div>' +
